@@ -1,5 +1,5 @@
 baseURL = "https://mkaz.github.io/zenth/"
-languageCode = "en-us"
+locale = "en-us"
 title = "Zenth Programming Language"
 theme = "hugo-book"
 disableKinds = ["taxonomy", "term"]
