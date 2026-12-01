@@ -1,0 +1,71 @@
+obj Point {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    // Word counts with default value
+    var counts = Hashmap(Str, Int, default=0);
+    counts["banana"] += 2;
+    counts["apple"] += 5;
+    counts["cherry"] += 1;
+    counts["date"] += 2;
+
+    // Default order is DESC (ties broken ascending by key: banana before date)
+    let desc_default = counts.sorted_keys();
+    Println("default=" + desc_default.join(","));
+
+    // Explicit named arguments (upper and lower case)
+    let asc_named = counts.sorted_keys(order="ASC");
+    Println("asc_named=" + asc_named.join(","));
+
+    let desc_named = counts.sorted_keys(order="DESC");
+    Println("desc_named=" + desc_named.join(","));
+
+    let asc_lower = counts.sorted_keys(order="asc");
+    Println("asc_lower=" + asc_lower.join(","));
+
+    // Positional arguments
+    let asc_pos = counts.sorted_keys("asc");
+    Println("asc_pos=" + asc_pos.join(","));
+
+    let desc_pos = counts.sorted_keys("DESC");
+    Println("desc_pos=" + desc_pos.join(","));
+
+    // String values
+    var labels = Hashmap(Str, Str);
+    labels["k1"] = "zebra";
+    labels["k2"] = "alpha";
+    labels["k3"] = "middle";
+    Println("str_desc=" + labels.sorted_keys().join(","));
+    Println("str_asc=" + labels.sorted_keys("ASC").join(","));
+
+    // Int keys with Float values
+    var weights = Hashmap(Int, Float);
+    weights[10] = 2.5;
+    weights[2] = 9.1;
+    weights[5] = 2.5;
+    let wk = weights.sorted_keys();
+    Println("int_keys=" + Str(wk[0]) + "," + Str(wk[1]) + "," + Str(wk[2]));
+
+    // Tuple keys
+    var grid = Hashmap(Tuple(Int, Int), Int);
+    grid[Tuple(0, 0)] = 10;
+    grid[Tuple(1, 2)] = 30;
+    grid[Tuple(3, 4)] = 20;
+    let gk = grid.sorted_keys();
+    Println("tuple_top=" + Str(gk[0].0) + "," + Str(gk[0].1));
+    let gk_asc = grid.sorted_keys(order="ASC");
+    Println("tuple_low=" + Str(gk_asc[0].0) + "," + Str(gk_asc[0].1));
+
+    // Object keys
+    var pts = Hashmap(Point, Int);
+    pts[Point(x=1, y=1)] = 5;
+    pts[Point(x=2, y=3)] = 15;
+    let pk = pts.sorted_keys();
+    Println("obj_top=" + Str(pk[0].x) + "," + Str(pk[0].y));
+
+    // Empty hashmap
+    var empty = Hashmap(Str, Int);
+    Println("empty_len=" + Str(Len(empty.sorted_keys())));
+}

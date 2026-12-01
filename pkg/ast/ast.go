@@ -433,7 +433,8 @@ type CallExpr struct {
 	HashmapDefaultVal      Node     // set by checker: default value expression for hashmap
 	HashmapTupleStruct     string   // set by checker: struct name for hashmap(tuple(...), V) operations
 	HashmapTupleFieldTypes []string // set by checker: Go types of tuple fields for hashmap(tuple) conversion
-	HashmapMethod          string   // set by checker: "keys" or "values" for hashmap methods
+	HashmapMethod          string   // set by checker: "keys", "values", "exists", or "sorted_keys" for hashmap methods
+	HashmapKeyOrdered      bool     // set by checker: true when hashmap key type is numeric or string (for tie-breaking)
 	SetCtor                bool     // set by checker for set(T) constructor
 	SetFromArray           bool     // set by checker for Set(arrayExpr) conversion
 	SetElemGoType          string   // concrete Go element type for set constructor

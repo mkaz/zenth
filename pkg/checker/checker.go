@@ -678,8 +678,12 @@ func (c *Checker) checkNode(node ast.Node) ZType {
 }
 
 func (c *Checker) checkSortedArgs(e *ast.CallExpr) {
+	c.checkSortedOrderArgs(e, "sorted")
+}
+
+func (c *Checker) checkSortedOrderArgs(e *ast.CallExpr, name string) {
 	if len(e.Args) > 1 {
-		c.errorf(e.Pos(), "sorted() takes 0 or 1 arguments, got %d", len(e.Args))
+		c.errorf(e.Pos(), "%s() takes 0 or 1 arguments, got %d", name, len(e.Args))
 		return
 	}
 	if len(e.Args) == 0 {
@@ -690,7 +694,7 @@ func (c *Checker) checkSortedArgs(e *ast.CallExpr) {
 	value := arg
 	if named, ok := arg.(*ast.NamedArgExpr); ok {
 		if named.Name != "order" {
-			c.errorf(named.Pos(), "sorted() has no parameter named '%s'", named.Name)
+			c.errorf(named.Pos(), "%s() has no parameter named '%s'", name, named.Name)
 		}
 		value = named.Value
 	}
@@ -698,11 +702,12 @@ func (c *Checker) checkSortedArgs(e *ast.CallExpr) {
 	c.checkNode(value)
 	strLit, ok := value.(*ast.StringLitExpr)
 	if !ok {
-		c.errorf(value.Pos(), "sorted() argument must be a string literal (\"asc\" or \"desc\")")
+		c.errorf(value.Pos(), "%s() argument must be a string literal (\"asc\" or \"desc\")", name)
 		return
 	}
-	if strLit.Value != "asc" && strLit.Value != "desc" {
-		c.errorf(value.Pos(), "sorted() argument must be \"asc\" or \"desc\", got %q", strLit.Value)
+	lower := strings.ToLower(strLit.Value)
+	if lower != "asc" && lower != "desc" {
+		c.errorf(value.Pos(), "%s() argument must be \"asc\" or \"desc\", got %q", name, strLit.Value)
 	}
 }
 
@@ -2123,6 +2128,14 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.HashmapMethod = "exists"
 				return TypeBool
+			case "sorted_keys":
+				c.checkSortedOrderArgs(e, "sorted_keys")
+				if !IsNumeric(hmType.Value) && !hmType.Value.Equals(TypeStr) {
+					c.errorf(e.Pos(), "sorted_keys() requires a hashmap with numeric or string values, got %s", objType)
+				}
+				e.HashmapMethod = "sorted_keys"
+				e.HashmapKeyOrdered = IsNumeric(hmType.Key) || hmType.Key.Equals(TypeStr)
+				return &SliceType{Elem: hmType.Key}
 			}
 		}
 

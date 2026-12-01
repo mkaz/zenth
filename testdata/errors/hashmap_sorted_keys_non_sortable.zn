@@ -1,0 +1,5 @@
+fn main() {
+    var flags = Hashmap(Str, Bool);
+    flags["a"] = true;
+    let ks = flags.sorted_keys();
+}

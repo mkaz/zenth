@@ -10,85 +10,87 @@ import (
 
 // Generator translates a Zenth AST to Go source code.
 type Generator struct {
-	buf                 strings.Builder
-	indent              int
-	PackageName         string            // defaults to "main"; set to module name for module codegen
-	topLevel            bool              // true when generating package-level (non-function) code
-	imports             map[string]string // Go import path -> alias (or empty)
-	objs                map[string]*ast.ObjDecl
-	funcs               map[string]*ast.FnDecl // "name" or "StructName.methodName"
-	typeAliases         map[string]*ast.TypeExpr
-	needsFmt            bool
-	needsRange          bool
-	needsRangei         bool
-	needsRangeObj       bool
-	needsPop            bool
-	needsAdd            bool
-	needsPush           bool
-	loopCounter         int
-	needsContains       bool
-	needsFile           bool
-	needsIntConv        bool
-	needsF64Conv        bool
-	needsSliceToInt     bool
-	needsSliceToF64     bool
-	needsSliceToStr     bool
-	needsStrIndex       bool
-	needsStrSlice       bool
-	needsMap            bool
-	needsFilter         bool
-	needsSplitOnce      bool
-	needsAbsInt         bool
-	needsMinInt         bool
-	needsMaxInt         bool
-	needsMinIntVariadic bool
-	needsMaxIntVariadic bool
-	needsMinF64Variadic bool
-	needsMaxF64Variadic bool
-	needsClampInt       bool
-	needsClampF64       bool
-	needsIntBase        bool
-	needsToBase         bool
-	needsMapget         bool
-	needsHashmapKeys    bool
-	needsHashmapValues  bool
-	needsHashmapExists  bool
-	needsSetExists      bool
-	needsSliceMax       bool
-	needsSliceMin       bool
-	needsSliceSum       bool
-	needsSliceTotal     bool
-	needsSliceMean      bool
-	needsSliceMedian    bool
-	needsSliceStdev     bool
-	needsSliceSorted    bool
-	needsSliceReduce    bool
-	needsStringSorted   bool
-	needsIsDigit        bool
-	needsPadLeft        bool
-	needsPadRight       bool
-	needsEnumerate      bool
-	needsInsert         bool
-	needsRemove         bool
-	needsExtend         bool
-	needsRepeat         bool
-	needsGet            bool
-	needsLast           bool
-	needsSignInt        bool
-	needsAssert         bool
-	needsAssertEq       bool
-	enums               map[string]*ast.EnumDecl
-	tupleStructs        map[string][]string // struct name -> field Go types
-	needsEnvDefault     bool
-	needsInput          bool
-	needsFlag           bool
-	needsDateFormat     bool
-	needsDateFrom       bool
-	needsDateAdd        bool
-	needsDateSub        bool
-	needsLgamma         bool
-	flagDecls           []flagDecl
-	tempCounter         int
+	buf                           strings.Builder
+	indent                        int
+	PackageName                   string            // defaults to "main"; set to module name for module codegen
+	topLevel                      bool              // true when generating package-level (non-function) code
+	imports                       map[string]string // Go import path -> alias (or empty)
+	objs                          map[string]*ast.ObjDecl
+	funcs                         map[string]*ast.FnDecl // "name" or "StructName.methodName"
+	typeAliases                   map[string]*ast.TypeExpr
+	needsFmt                      bool
+	needsRange                    bool
+	needsRangei                   bool
+	needsRangeObj                 bool
+	needsPop                      bool
+	needsAdd                      bool
+	needsPush                     bool
+	loopCounter                   int
+	needsContains                 bool
+	needsFile                     bool
+	needsIntConv                  bool
+	needsF64Conv                  bool
+	needsSliceToInt               bool
+	needsSliceToF64               bool
+	needsSliceToStr               bool
+	needsStrIndex                 bool
+	needsStrSlice                 bool
+	needsMap                      bool
+	needsFilter                   bool
+	needsSplitOnce                bool
+	needsAbsInt                   bool
+	needsMinInt                   bool
+	needsMaxInt                   bool
+	needsMinIntVariadic           bool
+	needsMaxIntVariadic           bool
+	needsMinF64Variadic           bool
+	needsMaxF64Variadic           bool
+	needsClampInt                 bool
+	needsClampF64                 bool
+	needsIntBase                  bool
+	needsToBase                   bool
+	needsMapget                   bool
+	needsHashmapKeys              bool
+	needsHashmapValues            bool
+	needsHashmapExists            bool
+	needsHashmapSortedKeys        bool
+	needsHashmapSortedKeysOrdered bool
+	needsSetExists                bool
+	needsSliceMax                 bool
+	needsSliceMin                 bool
+	needsSliceSum                 bool
+	needsSliceTotal               bool
+	needsSliceMean                bool
+	needsSliceMedian              bool
+	needsSliceStdev               bool
+	needsSliceSorted              bool
+	needsSliceReduce              bool
+	needsStringSorted             bool
+	needsIsDigit                  bool
+	needsPadLeft                  bool
+	needsPadRight                 bool
+	needsEnumerate                bool
+	needsInsert                   bool
+	needsRemove                   bool
+	needsExtend                   bool
+	needsRepeat                   bool
+	needsGet                      bool
+	needsLast                     bool
+	needsSignInt                  bool
+	needsAssert                   bool
+	needsAssertEq                 bool
+	enums                         map[string]*ast.EnumDecl
+	tupleStructs                  map[string][]string // struct name -> field Go types
+	needsEnvDefault               bool
+	needsInput                    bool
+	needsFlag                     bool
+	needsDateFormat               bool
+	needsDateFrom                 bool
+	needsDateAdd                  bool
+	needsDateSub                  bool
+	needsLgamma                   bool
+	flagDecls                     []flagDecl
+	tempCounter                   int
 }
 
 type flagDecl struct {
@@ -733,6 +735,36 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("}")
 		g.writeln("")
 	}
+	if g.needsHashmapSortedKeysOrdered {
+		g.writeln("func zenth_hashmap_sorted_keys_ordered[K interface{ ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~float32 | ~float64 | ~string }, V interface{ ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~float32 | ~float64 | ~string }](m map[K]V, desc bool) []K {")
+		g.writeln("\tkeys := make([]K, 0, len(m))")
+		g.writeln("\tfor k := range m { keys = append(keys, k) }")
+		g.writeln("\tsort.Slice(keys, func(i, j int) bool {")
+		g.writeln("\t\tif m[keys[i]] != m[keys[j]] {")
+		g.writeln("\t\t\tif desc { return m[keys[i]] > m[keys[j]] }")
+		g.writeln("\t\t\treturn m[keys[i]] < m[keys[j]]")
+		g.writeln("\t\t}")
+		g.writeln("\t\treturn keys[i] < keys[j]")
+		g.writeln("\t})")
+		g.writeln("\treturn keys")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsHashmapSortedKeys {
+		g.writeln("func zenth_hashmap_sorted_keys[K comparable, V interface{ ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~float32 | ~float64 | ~string }](m map[K]V, desc bool) []K {")
+		g.writeln("\tkeys := make([]K, 0, len(m))")
+		g.writeln("\tfor k := range m { keys = append(keys, k) }")
+		g.writeln("\tsort.Slice(keys, func(i, j int) bool {")
+		g.writeln("\t\tif m[keys[i]] != m[keys[j]] {")
+		g.writeln("\t\t\tif desc { return m[keys[i]] > m[keys[j]] }")
+		g.writeln("\t\t\treturn m[keys[i]] < m[keys[j]]")
+		g.writeln("\t\t}")
+		g.writeln("\t\treturn fmt.Sprint(keys[i]) < fmt.Sprint(keys[j])")
+		g.writeln("\t})")
+		g.writeln("\treturn keys")
+		g.writeln("}")
+		g.writeln("")
+	}
 	if g.needsSetExists {
 		g.writeln("func zenth_set_exists[T comparable](s map[T]struct{}, elem T) bool {")
 		g.writeln("\t_, ok := s[elem]")
@@ -1069,16 +1101,19 @@ func mapImportPath(zenthPath string) string {
 	}
 }
 
-func sortedDescArg(args []ast.Node) bool {
+func sortedDescArg(args []ast.Node, defaultDesc bool) bool {
 	if len(args) == 0 {
-		return false
+		return defaultDesc
 	}
 	value := args[0]
 	if named, ok := value.(*ast.NamedArgExpr); ok {
 		value = named.Value
 	}
 	strLit, ok := value.(*ast.StringLitExpr)
-	return ok && strLit.Value == "desc"
+	if !ok {
+		return defaultDesc
+	}
+	return strings.ToLower(strLit.Value) == "desc"
 }
 
 func (g *Generator) write(s string) {
@@ -2753,6 +2788,38 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 					g.write(")")
 				}
 				return
+			case "sorted_keys":
+				desc := sortedDescArg(c.Args, true)
+				g.imports["sort"] = ""
+				if c.HashmapTupleStruct != "" {
+					g.needsHashmapSortedKeys = true
+					g.needsFmt = true
+					tc := g.tempCounter
+					g.tempCounter++
+					g.write(fmt.Sprintf("func() [][]interface{} { var _r%d_ [][]interface{}; for _, _k%d_ := range zenth_hashmap_sorted_keys(", tc, tc))
+					g.genExpr(field.Object)
+					g.write(fmt.Sprintf(", %t) { _r%d_ = append(_r%d_, zenth_from_%s(_k%d_)) }; return _r%d_ }()", desc, tc, tc, c.HashmapTupleStruct, tc, tc))
+				} else if c.HashmapKeyOrdered {
+					g.needsHashmapSortedKeysOrdered = true
+					g.write("zenth_hashmap_sorted_keys_ordered(")
+					g.genExpr(field.Object)
+					if desc {
+						g.write(", true)")
+					} else {
+						g.write(", false)")
+					}
+				} else {
+					g.needsHashmapSortedKeys = true
+					g.needsFmt = true
+					g.write("zenth_hashmap_sorted_keys(")
+					g.genExpr(field.Object)
+					if desc {
+						g.write(", true)")
+					} else {
+						g.write(", false)")
+					}
+				}
+				return
 			}
 		}
 	}
@@ -3094,7 +3161,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			case "sorted":
 				g.needsSliceSorted = true
 				g.imports["sort"] = ""
-				desc := sortedDescArg(c.Args)
+				desc := sortedDescArg(c.Args, false)
 				g.write("zenth_slice_sorted(")
 				g.genExpr(field.Object)
 				if desc {
@@ -3371,7 +3438,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			case "sorted":
 				g.needsStringSorted = true
 				g.imports["sort"] = ""
-				desc := sortedDescArg(c.Args)
+				desc := sortedDescArg(c.Args, false)
 				g.write("zenth_string_sorted(")
 				g.genExpr(field.Object)
 				if desc {

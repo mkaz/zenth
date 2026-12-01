@@ -535,9 +535,11 @@ for key in scores {       // keys only
 }
 
 // Methods
-let keys = scores.keys();       // Array(Str)
-let vals = scores.values();     // Array(Int)
-if scores.exists("Alice") {     // check key existence
+let keys = scores.keys();                    // Array(Str)
+let vals = scores.values();                  // Array(Int)
+let top = scores.sorted_keys();              // Array(Str) sorted by value DESC (default)
+let low = scores.sorted_keys(order="ASC");   // Array(Str) sorted by value ASC (accepts "asc"/"ASC"/"desc"/"DESC", positional or order=)
+if scores.exists("Alice") {                  // check key existence
     Println("found");
 }
 

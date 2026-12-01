@@ -590,6 +590,24 @@ func TestBuildAndRun(t *testing.T) {
 				"tuple=x-y",
 			},
 		},
+		{
+			file: "hashmap_sorted_keys.zn",
+			contains: []string{
+				"default=apple,banana,date,cherry",
+				"asc_named=cherry,banana,date,apple",
+				"desc_named=apple,banana,date,cherry",
+				"asc_lower=cherry,banana,date,apple",
+				"asc_pos=cherry,banana,date,apple",
+				"desc_pos=apple,banana,date,cherry",
+				"str_desc=k1,k3,k2",
+				"str_asc=k2,k3,k1",
+				"int_keys=2,5,10",
+				"tuple_top=1,2",
+				"tuple_low=0,0",
+				"obj_top=2,3",
+				"empty_len=0",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -816,6 +834,18 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/sorted_bad_arg.zn",
 			errMsg: "sorted() argument must be \"asc\" or \"desc\"",
+		},
+		{
+			file:   "errors/hashmap_sorted_keys_bad_arg.zn",
+			errMsg: "sorted_keys() argument must be \"asc\" or \"desc\"",
+		},
+		{
+			file:   "errors/hashmap_sorted_keys_non_sortable.zn",
+			errMsg: "sorted_keys() requires a hashmap with numeric or string values",
+		},
+		{
+			file:   "errors/hashmap_sorted_keys_bad_param.zn",
+			errMsg: "sorted_keys() has no parameter named 'dir'",
 		},
 		{
 			file:   "errors/multi_return_type_mismatch.zn",

@@ -1,0 +1,5 @@
+fn main() {
+    var counts = Hashmap(Str, Int);
+    counts["a"] = 1;
+    let ks = counts.sorted_keys("sideways");
+}
