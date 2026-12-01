@@ -83,7 +83,7 @@ zenth build hello.zn
 
 ## Documentation
 
-Full documentation is available at **[mkaz.github.io/zenth](https://mkaz.github.io/zenth/)** — including tutorials, how-to guides, language reference, and design explanation.
+Full documentation is available at **[mkaz.github.io/zenth](https://mkaz.github.io/zenth/)** — including tutorials, how-to guides, language reference, and design explanation. The reference markdown files live in [`site/content/reference/`](site/content/reference/) (symlinked at [`docs/`](docs/)).
 
 ## Editor support
 

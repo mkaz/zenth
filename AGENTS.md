@@ -52,7 +52,7 @@ pkg/codegen/        Go source code generator
 pkg/driver/         Build orchestration (temp dir, go build, cleanup)
 testdata/           Example .zn programs (also used as integration tests)
 testdata/errors/    Programs that must fail to compile (negative tests)
-docs/               Language reference; keep aligned with code changes
+site/content/       Hugo documentation site (reference docs live in `site/content/reference/`; `docs/` is a symlink to it)
 extras/vim/         Vim/Neovim syntax, ftdetect, and indent support
 ```
 
@@ -112,7 +112,7 @@ Simple built-ins that just map to a Go call don't need this.
 
 ### 5. Docs and extras
 
-- `docs/functions.md` — add to the built-in table and add a detailed section with examples
+- `site/content/reference/functions.md` (also accessible via `docs/functions.md`) — add to the built-in table and add a detailed section with examples
 - `extras/vim/syntax/zenth.vim` — add to the `zenthBuiltin` keyword list
 - `extras/skill/SKILL.md` — add to the built-in table and add usage examples
 - `cmd/zenth/main.go` — bump patch version

@@ -118,6 +118,58 @@ for k in m.keys().sorted() {
 }
 ```
 
+### sorted_keys()
+
+Use `.sorted_keys()` to get an array of the hashmap's keys sorted by their associated values. Works on hashmaps with numeric (`Int`, `Float`) or string (`Str`) values.
+
+By default, keys are sorted in **descending** order (highest value first). Pass `"asc"` / `"ASC"` or `order="ASC"` for ascending order, or `"desc"` / `"DESC"` / `order="DESC"` for descending order (case-insensitive):
+
+```zenth
+var counts = Hashmap(Str, Int, default=0);
+counts["banana"] += 2;
+counts["apple"] += 5;
+counts["cherry"] += 1;
+
+// Default: descending (highest value first)
+let top = counts.sorted_keys();
+for k in top {
+    Println("{k}: {counts[k]}");
+}
+// apple: 5
+// banana: 2
+// cherry: 1
+
+// Ascending (lowest value first)
+let asc = counts.sorted_keys(order="ASC");
+// ["cherry", "banana", "apple"]
+
+// Positional argument also works
+let asc2 = counts.sorted_keys("asc");
+let desc = counts.sorted_keys("DESC");
+```
+
+When two keys have the same value, ties are broken deterministically in ascending key order:
+
+```zenth
+var scores = Hashmap(Str, Int);
+scores["date"] = 2;
+scores["banana"] = 2;
+scores["apple"] = 5;
+
+let ranked = scores.sorted_keys();
+// ["apple", "banana", "date"]
+```
+
+`.sorted_keys()` works with any valid hashmap key type (strings, numbers, tuples, or objects) as long as the values are numeric or strings:
+
+```zenth
+var weights = Hashmap(Int, Float);
+weights[10] = 2.5;
+weights[2] = 9.1;
+weights[5] = 4.0;
+let by_weight = weights.sorted_keys(order="ASC");  // [10, 5, 2]
+```
+
 ## Hashmaps with Array Values
 
 Nested generic types like `Hashmap(Str, Array(Str))` are supported:
