@@ -217,6 +217,9 @@ Len("hello")                 // 5
 "ff".to_int(16)              // 255 (with base)
 "5".is_digit()               // true (single char is a decimal digit 0-9)
 "a".is_digit()               // false
+'{"name":"Alice"}'.json(User)            // parse JSON string into typed obj (or Array(T), Hashmap(K, V), Int, Float, Bool, Str)
+'[{"name":"Alice"}]'.json(Array(User))   // parse JSON array into Array(User)
+'{"name":"Alice","age":30}'.json()       // parse JSON object into Hashmap(Str, Str)
 (-9).sign()                  // -1
 (0).sign()                   // 0
 (7).sign()                   // 1
@@ -463,6 +466,11 @@ let [first, _, third] = [1, 2, 3];
 
 // Destructure from a method chain
 let [l, w, h] = "12x4x8".split("x").to_int().sorted();
+
+// JSON serialization (compact or pretty-printed)
+let j = [1, 2, 3].json();                      // "[1,2,3]"
+let jp = [1, 2, 3].json(pretty=true);          // multi-line with 2-space indent
+let j4 = [1, 2, 3].json(pretty=true, indent=4); // multi-line with 4-space indent
 ```
 
 ### Tuples
@@ -542,6 +550,8 @@ let low = scores.sorted_keys(order="ASC");   // Array(Str) sorted by value ASC (
 if scores.exists("Alice") {                  // check key existence
     Println("found");
 }
+let s_json = scores.json();                        // '{"Alice":95,"Bob":80}' (Str, Int, or Enum keys)
+let s_pretty = scores.json(pretty=true, indent=4); // pretty-printed JSON (default indent=2)
 
 // Object keys (value-based lookup)
 obj Point {
@@ -627,6 +637,16 @@ let r = Rectangle(width=10.0, height=5.0);
 Println(r.area());         // "50"
 Println(r);                // "Rect(10x5)"
 
+// Built-in JSON serialization (works on any obj, Array, or Hashmap)
+Println(r.json());                         // '{"width":10,"height":5}'
+Println(r.json(pretty=true));              // pretty-printed with 2-space indent
+Println(r.json(pretty=true, indent=4));    // pretty-printed with 4-space indent
+Println(r.json(indent=4));                 // indent=N implies pretty=true
+
+// Built-in JSON parsing (Str.json(Type) or Str.json() -> Hashmap(Str, Str))
+let r2 = '{"width":10,"height":5}'.json(Rectangle);
+let rects = '[{"width":1,"height":2}]'.json(Array(Rectangle));
+
 // Default field values
 obj Account {
     balance: Int = 0;
@@ -673,7 +693,67 @@ import "fmt";
 import "math" as m;
 ```
 
-Available modules map to Go stdlib: `fmt`, `math`, `os`, `strings`
+Available modules: `fmt`, `http`, `math`, `os`, `strings`
+
+### HTTP Requests (`import "http"`)
+
+The built-in `http` module provides a Python `requests`-inspired HTTP client with full type safety:
+
+```zenth
+import "http";
+
+obj User {
+    id: Int;
+    name: Str;
+}
+
+fn main() {
+    // Simple GET
+    let resp = http.get("https://api.example.com/users/1");
+    resp.raise_for_status();
+    Println("Status: {resp.status}, ok={resp.ok}");
+    Println(resp.text);
+
+    // Typed JSON decoding (obj, Array(T), Hashmap(K, V), or primitives)
+    let user = resp.json(User);
+    Println(user.name);
+
+    // Quick untyped JSON object decoding -> Hashmap(Str, Str)
+    let raw = resp.json();
+    Println(raw["name"]);
+
+    // Query params, custom headers, timeout, bearer/basic auth
+    var params = Hashmap(Str, Str);
+    params["page"] = "1";
+    var headers = Hashmap(Str, Str);
+    headers["Accept"] = "application/json";
+    let r = http.get("https://api.example.com/users", params=params, headers=headers, bearer="tok", timeout=5);
+
+    // POST / PUT / PATCH / DELETE / HEAD / OPTIONS / request
+    let created = http.post("https://api.example.com/users", json=User(id=2, name="Bob"));
+    let raw_post = http.post("https://api.example.com/events", json='{"event":"click"}');
+    let form_post = http.post("https://api.example.com/form", data=params);  // form-urlencoded
+    let put_resp = http.put("https://api.example.com/users/2", body="raw text");
+    let custom = http.request("PATCH", "https://api.example.com/users/2", json='{"name":"Bobby"}');
+
+    // Stateful reusable client (like Python requests.Session) with base_url, default headers, and cookies
+    let api = http.Client(base_url="https://api.example.com", headers=headers, bearer="tok", timeout=10);
+    api.set_header("X-App", "mytool");
+    let users = api.get("/users").json(Array(User));
+    api.remove_header("X-App");
+
+    // URL encoding helpers
+    let enc = http.url_encode("hello world");
+    let dec = http.url_decode(enc);
+}
+```
+
+- **Module functions:** `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete`, `http.head`, `http.options`, `http.request(method, url, ...)`, `http.Client(...)`, `http.url_encode(s)`, `http.url_decode(s)`
+- **Request named options:** `headers` (`Hashmap(Str, Str)`), `params` (`Hashmap(Str, Str)`), `body` (`Str`), `data` (`Str` or `Hashmap(Str, Str)`), `json` (any value or raw JSON `Str`), `timeout` (`Int` or `Float` seconds, default `30`), `auth` (`Tuple(Str, Str)`), `bearer` (`Str`), `follow_redirects` (`Bool`, default `true`)
+- **`http.Response` fields:** `status` (`Int`), `status_text` (`Str`), `ok` (`Bool`), `text` (`Str`), `body` (`Str`), `bytes` (`Array(Byte)`), `headers` (`Hashmap(Str, Str)`), `url` (`Str`), `error` (`Str`)
+- **`http.Response` methods:** `.header(name)` (case-insensitive), `.json()` (`Hashmap(Str, Str)`), `.json(Type)` (typed decode), `.raise_for_status()`
+- **`http.Client` options:** `base_url`, `headers`, `timeout`, `auth`, `bearer`, `follow_redirects`; supports all HTTP method calls plus `.set_header(k, v)`, `.remove_header(k)`, `.base_url`, `.headers`, and automatic cookie persistence
+- **Aliasing:** `import "http" as req;` supports `req.get(...)`, `req.Response`, `req.Client`
 
 ### External Go Package Imports
 

@@ -1,0 +1,6 @@
+import "http";
+
+fn main() {
+    let r = http.post("https://example.com", body="hello", json='{"a":1}');
+    Println(r.status);
+}

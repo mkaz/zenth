@@ -395,6 +395,35 @@ Println(h);  // 12
 
 The number of binding names must not exceed the array length at runtime; a runtime panic occurs if the array is too short.
 
+## JSON Serialization
+
+Convert any array to a JSON string with `.json()`. Pass `pretty=true` (default 2-space indent) and optionally `indent=N` for formatted output:
+
+```zenth
+let nums = [1, 2, 3];
+Println(nums.json());                 // [1,2,3]
+Println(nums.json(pretty=true));
+// [
+//   1,
+//   2,
+//   3
+// ]
+
+obj Dog {
+    name: Str;
+    breed: Str;
+}
+
+let dogs = [Dog(name="Stark", breed="Husky")];
+Println(dogs.json(pretty=true, indent=4));
+// [
+//     {
+//         "name": "Stark",
+//         "breed": "Husky"
+//     }
+// ]
+```
+
 ## Example
 
 ```zenth

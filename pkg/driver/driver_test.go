@@ -591,6 +591,16 @@ func TestBuildAndRun(t *testing.T) {
 			},
 		},
 		{
+			file: "http_url.zn",
+			contains: []string{
+				"encoded=hello+world+%26+zenth%3D1",
+				"decoded=hello world & zenth=1",
+				"base=https://api.example.com",
+				"hdr=zenth",
+				"after_remove=false",
+			},
+		},
+		{
 			file: "hashmap_sorted_keys.zn",
 			contains: []string{
 				"default=apple,banana,date,cherry",
@@ -606,6 +616,41 @@ func TestBuildAndRun(t *testing.T) {
 				"tuple_low=0,0",
 				"obj_top=2,3",
 				"empty_len=0",
+			},
+		},
+		{
+			file: "json_serialize.zn",
+			contains: []string{
+				`compact={"name":"Stark","breed":"Husky"}`,
+				"pretty={\n  \"name\": \"Stark\",\n  \"breed\": \"Husky\"\n}",
+				"indent4={\n    \"name\": \"Stark\",\n    \"breed\": \"Husky\"\n}",
+				"indent_only={\n   \"name\": \"Stark\",\n   \"breed\": \"Husky\"\n}",
+				`pretty_false={"name":"Stark","breed":"Husky"}`,
+				"dynamic={\n  \"name\": \"Stark\",\n  \"breed\": \"Husky\"\n}",
+				`nested={"title":"North","dogs":[{"name":"Stark","breed":"Husky"},{"name":"Ghost","breed":"Direwolf"}]}`,
+				"arr=[1,2,3]",
+				"arr_pretty=[\n  1,\n  2,\n  3\n]",
+				"arr_empty=[]",
+				`map={"alice":10,"bob":20}`,
+				"map_pretty={\n    \"alice\": 10,\n    \"bob\": 20\n}",
+				`int_map={"1":"one"}`,
+				"map_empty={}",
+				"override=custom:42",
+			},
+		},
+		{
+			file: "json_parse.zn",
+			contains: []string{
+				"user=Alice:secret",
+				"partial=Bob:<end>",
+				"prof=Ada,36,98.5,true,admin,2,math,London,10001",
+				"roundtrip=Alice:secret",
+				"users=2:Alice:Bob",
+				"nums=3:40",
+				"scores=10:25",
+				"by_id=one:two",
+				"prims=42,3.5,true,hello",
+				"untyped=Alice,30,true,<end>",
 			},
 		},
 	}
@@ -846,6 +891,50 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/hashmap_sorted_keys_bad_param.zn",
 			errMsg: "sorted_keys() has no parameter named 'dir'",
+		},
+		{
+			file:   "errors/http_bad_option.zn",
+			errMsg: "unknown option 'invalid_opt'",
+		},
+		{
+			file:   "errors/http_conflict_payload.zn",
+			errMsg: "cannot specify both 'body' and 'json'",
+		},
+		{
+			file:   "errors/json_bad_option.zn",
+			errMsg: "json() unknown option 'foo'",
+		},
+		{
+			file:   "errors/json_bad_pretty.zn",
+			errMsg: "json() 'pretty' must be Bool",
+		},
+		{
+			file:   "errors/json_bad_indent.zn",
+			errMsg: "json() 'indent' must be Int",
+		},
+		{
+			file:   "errors/json_positional_arg.zn",
+			errMsg: "json() only accepts named arguments",
+		},
+		{
+			file:   "errors/json_hashmap_bad_key.zn",
+			errMsg: "json() requires a Hashmap with Str, Int, or Enum keys",
+		},
+		{
+			file:   "errors/json_parse_unknown_type.zn",
+			errMsg: "unknown type: NoSuchType",
+		},
+		{
+			file:   "errors/json_parse_too_many_args.zn",
+			errMsg: "json() takes 0 or 1 arguments",
+		},
+		{
+			file:   "errors/json_parse_named_arg.zn",
+			errMsg: "json() on Str does not accept named argument",
+		},
+		{
+			file:   "errors/json_parse_bad_hashmap_key.zn",
+			errMsg: "json() requires a Hashmap with Str, Int, or Enum keys",
 		},
 		{
 			file:   "errors/multi_return_type_mismatch.zn",

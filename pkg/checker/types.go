@@ -27,16 +27,18 @@ func (b *BuiltinType) Equals(other ZType) bool {
 func (b *BuiltinType) typeMarker() {}
 
 var (
-	TypeInt   = &BuiltinType{"Int"}
-	TypeFloat = &BuiltinType{"Float"}
-	TypeBool  = &BuiltinType{"Bool"}
-	TypeStr   = &BuiltinType{"Str"}
-	TypeByte  = &BuiltinType{"Byte"}
-	TypeVoid  = &BuiltinType{"void"}
-	TypeError = &BuiltinType{"error"}
-	TypeNil   = &BuiltinType{"nil"}
-	TypeFile  = &BuiltinType{"File"}
-	TypeDate  = &BuiltinType{"Date"}
+	TypeInt          = &BuiltinType{"Int"}
+	TypeFloat        = &BuiltinType{"Float"}
+	TypeBool         = &BuiltinType{"Bool"}
+	TypeStr          = &BuiltinType{"Str"}
+	TypeByte         = &BuiltinType{"Byte"}
+	TypeVoid         = &BuiltinType{"void"}
+	TypeError        = &BuiltinType{"error"}
+	TypeNil          = &BuiltinType{"nil"}
+	TypeFile         = &BuiltinType{"File"}
+	TypeDate         = &BuiltinType{"Date"}
+	TypeHttpResponse = &BuiltinType{"http.Response"}
+	TypeHttpClient   = &BuiltinType{"http.Client"}
 )
 
 // ObjType represents a user-defined obj type.

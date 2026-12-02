@@ -453,6 +453,12 @@ type CallExpr struct {
 	ArgsCall               bool     // set by checker: true for Args.args() calls
 	DateCall               string   // set by checker: "today" or "from" for Date.today()/Date.from()
 	DateMethod             string   // set by checker: "format", "add", "sub" for Date methods
+	HttpCall               string   // set by checker: http module function ("get", "post", ..., "request", "Client", "url_encode", "url_decode")
+	HttpClientCall         string   // set by checker: http.Client method ("get", ..., "request", "set_header", "remove_header")
+	HttpRespMethod         string   // set by checker: http.Response method ("header", "json", "raise_for_status")
+	HttpJsonGoType         string   // set by checker: Go target type for resp.json(T)
+	JsonMethod             bool     // set by checker: built-in .json() serialization on obj, Array, Hashmap
+	StrJsonGoType          string   // set by checker: Go target type for str.json(T) (empty for str.json() -> Hashmap(Str, Str))
 }
 
 func (c *CallExpr) Pos() token.Pos { return c.TokenPos }

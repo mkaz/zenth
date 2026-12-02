@@ -56,6 +56,7 @@ type Checker struct {
 	objs            map[string]*ObjInfo
 	enums           map[string]*EnumInfo
 	modules         map[string]bool
+	builtinModules  map[string]string      // alias/name -> canonical builtin module name (e.g. "http")
 	localModules    map[string]*ModuleInfo // local module symbol tables
 	sourceDir       string                 // directory of the source file being checked
 	typeAliases     map[string]*ast.TypeExpr
@@ -69,13 +70,14 @@ func New() *Checker {
 	global := NewScope(nil)
 
 	c := &Checker{
-		scope:        global,
-		funcs:        make(map[string]*FuncInfo),
-		objs:         make(map[string]*ObjInfo),
-		enums:        make(map[string]*EnumInfo),
-		modules:      make(map[string]bool),
-		localModules: make(map[string]*ModuleInfo),
-		typeAliases:  make(map[string]*ast.TypeExpr),
+		scope:          global,
+		funcs:          make(map[string]*FuncInfo),
+		objs:           make(map[string]*ObjInfo),
+		enums:          make(map[string]*EnumInfo),
+		modules:        make(map[string]bool),
+		builtinModules: make(map[string]string),
+		localModules:   make(map[string]*ModuleInfo),
+		typeAliases:    make(map[string]*ast.TypeExpr),
 	}
 
 	// Known module names for qualified calls (fmt.println, math.sqrt, etc.).
@@ -325,6 +327,15 @@ func (c *Checker) registerImport(imp *ast.ImportDecl) {
 		c.errorf(imp.Pos(), "import path %q looks like a local module but is missing './' prefix (use './%s' instead)", imp.Path, imp.Path)
 		return
 	}
+	if !imp.IsGoExternal && imp.Path == "http" {
+		name := imp.Alias
+		if name == "" {
+			name = "http"
+		}
+		c.builtinModules[name] = "http"
+		c.modules[name] = true
+		return
+	}
 	if imp.Alias != "" {
 		c.modules[imp.Alias] = true
 		return
@@ -539,8 +550,19 @@ func (c *Checker) resolveTypeExpr(t *ast.TypeExpr) ZType {
 		}
 		return &TupleType{Elems: elems, Names: names}
 	}
-	// Qualified type: module.Type (e.g., task.Task)
+	// Qualified type: module.Type (e.g., task.Task or http.Response)
 	if t.Module != "" {
+		if bm, ok := c.builtinModules[t.Module]; ok && bm == "http" {
+			switch t.Name {
+			case "Response":
+				return TypeHttpResponse
+			case "Client":
+				return TypeHttpClient
+			default:
+				c.errorf(t.Pos(), "module %s has no type %s (available: Response, Client)", t.Module, t.Name)
+				return TypeVoid
+			}
+		}
 		if mi, ok := c.localModules[t.Module]; ok {
 			if oi, ok := mi.Objs[t.Name]; ok {
 				return &ObjType{Name: oi.Name, Module: t.Module, Fields: oi.Fields}
@@ -709,6 +731,39 @@ func (c *Checker) checkSortedOrderArgs(e *ast.CallExpr, name string) {
 	if lower != "asc" && lower != "desc" {
 		c.errorf(value.Pos(), "%s() argument must be \"asc\" or \"desc\", got %q", name, strLit.Value)
 	}
+}
+
+func (c *Checker) checkJsonMethod(e *ast.CallExpr) ZType {
+	seen := make(map[string]bool)
+	for _, arg := range e.Args {
+		na, ok := arg.(*ast.NamedArgExpr)
+		if !ok {
+			c.checkNode(arg)
+			c.errorf(arg.Pos(), "json() only accepts named arguments (pretty, indent)")
+			continue
+		}
+		if seen[na.Name] {
+			c.errorf(na.Pos(), "json() duplicate option '%s'", na.Name)
+			c.checkNode(na.Value)
+			continue
+		}
+		seen[na.Name] = true
+		valType := c.checkNode(na.Value)
+		switch na.Name {
+		case "pretty":
+			if !valType.Equals(TypeBool) {
+				c.errorf(na.Value.Pos(), "json() 'pretty' must be Bool, got %s", valType)
+			}
+		case "indent":
+			if !IsInteger(valType) {
+				c.errorf(na.Value.Pos(), "json() 'indent' must be Int, got %s", valType)
+			}
+		default:
+			c.errorf(na.Pos(), "json() unknown option '%s' (available: pretty, indent)", na.Name)
+		}
+	}
+	e.JsonMethod = true
+	return TypeStr
 }
 
 func (c *Checker) checkFnDecl(f *ast.FnDecl) ZType {
@@ -1306,8 +1361,12 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			}
 		}
 
-		// Module function call (fmt.println, math.sqrt, etc.)
+		// Module function call (fmt.println, math.sqrt, http.get, etc.)
 		if ident, ok := field.Object.(*ast.IdentExpr); ok && c.isModuleName(ident.Name) {
+			// Built-in Zenth module (e.g., http)
+			if bm, ok := c.builtinModules[ident.Name]; ok && bm == "http" {
+				return c.checkHttpModuleCall(e, ident.Name, field.Field)
+			}
 			// Local module — type-check properly
 			if mi, ok := c.localModules[ident.Name]; ok {
 				return c.checkLocalModuleCall(e, mi, ident.Name, field.Field)
@@ -1339,6 +1398,10 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			e.ResolvedFunc = methodKey
 			c.checkArgs(e, info)
 			return info.Return
+		}
+		// Built-in .json() method on objects (user-defined json() method takes precedence)
+		if _, ok := objType.(*ObjType); ok && field.Field == "json" {
+			return c.checkJsonMethod(e)
 		}
 		// Check for built-in slice methods
 		if sliceType, ok := objType.(*SliceType); ok {
@@ -1713,6 +1776,8 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SliceMethod = true
 				return TypeStr
+			case "json":
+				return c.checkJsonMethod(e)
 			}
 		}
 		// Check for built-in file methods
@@ -1817,6 +1882,13 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				c.errorf(e.Pos(), "Date has no method '%s' (available: format, add, sub)", field.Field)
 				return TypeVoid
 			}
+		}
+		// Check for built-in http.Response and http.Client methods
+		if objType.Equals(TypeHttpResponse) {
+			return c.checkHttpResponseMethod(e, field.Field)
+		}
+		if objType.Equals(TypeHttpClient) {
+			return c.checkHttpClientMethod(e, field.Field)
 		}
 		// Check for built-in range methods
 		if _, ok := objType.(*RangeType); ok {
@@ -2070,6 +2142,33 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				c.checkSortedArgs(e)
 				e.StringMethod = "sorted"
 				return TypeStr
+			case "json":
+				if len(e.Args) == 0 {
+					e.StringMethod = "json"
+					return &HashmapType{Key: TypeStr, Value: TypeStr}
+				}
+				if len(e.Args) == 1 {
+					if named, ok := e.Args[0].(*ast.NamedArgExpr); ok {
+						c.errorf(named.Pos(), "json() on Str does not accept named argument '%s' (pass a target type, e.g. s.json(User), or no arguments for Hashmap(Str, Str))", named.Name)
+						c.checkNode(named.Value)
+						return TypeVoid
+					}
+					targetType := c.resolveTypeRefArg(e.Args[0])
+					if targetType == nil {
+						return TypeVoid
+					}
+					if hmType, ok := targetType.(*HashmapType); ok {
+						_, isEnumKey := hmType.Key.(*EnumType)
+						if !hmType.Key.Equals(TypeStr) && !IsInteger(hmType.Key) && !hmType.Key.Equals(TypeByte) && !isEnumKey {
+							c.errorf(e.Args[0].Pos(), "json() requires a Hashmap with Str, Int, or Enum keys, got %s", targetType)
+						}
+					}
+					e.StringMethod = "json"
+					e.StrJsonGoType = goTypeName(targetType)
+					return targetType
+				}
+				c.errorf(e.Pos(), "json() takes 0 or 1 arguments, got %d", len(e.Args))
+				return TypeVoid
 			}
 		}
 
@@ -2136,6 +2235,12 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.HashmapMethod = "sorted_keys"
 				e.HashmapKeyOrdered = IsNumeric(hmType.Key) || hmType.Key.Equals(TypeStr)
 				return &SliceType{Elem: hmType.Key}
+			case "json":
+				_, isEnumKey := hmType.Key.(*EnumType)
+				if !hmType.Key.Equals(TypeStr) && !IsInteger(hmType.Key) && !hmType.Key.Equals(TypeByte) && !isEnumKey {
+					c.errorf(e.Pos(), "json() requires a Hashmap with Str, Int, or Enum keys, got %s", objType)
+				}
+				return c.checkJsonMethod(e)
 			}
 		}
 
@@ -2812,6 +2917,12 @@ func (c *Checker) checkFieldExpr(e *ast.FieldExpr) ZType {
 		c.errorf(e.Pos(), "obj %s has no field '%s'", st.Name, e.Field)
 		return TypeVoid
 	}
+	if objType.Equals(TypeHttpResponse) {
+		return c.checkHttpResponseField(e)
+	}
+	if objType.Equals(TypeHttpClient) {
+		return c.checkHttpClientField(e)
+	}
 	if tt, ok := objType.(*TupleType); ok {
 		// Try numeric index first (works for both named and positional)
 		idx, err := strconv.Atoi(e.Field)
@@ -3131,6 +3242,9 @@ func (c *Checker) isTypeRefArg(arg ast.Node) bool {
 		if !ok {
 			return false
 		}
+		if bm, ok := c.builtinModules[ident.Name]; ok && bm == "http" {
+			return n.Field == "Response" || n.Field == "Client"
+		}
 		mi, ok := c.localModules[ident.Name]
 		if !ok {
 			return false
@@ -3174,11 +3288,40 @@ func (c *Checker) resolveTypeRefArg(arg ast.Node) ZType {
 		if st, ok := c.objs[ident.Name]; ok {
 			return &ObjType{Name: st.Name, Fields: st.Fields}
 		}
+		if ei, ok := c.enums[ident.Name]; ok {
+			return &EnumType{Name: ei.Name, Variants: ei.Variants}
+		}
 		if alias, ok := c.typeAliases[ident.Name]; ok {
 			return c.resolveTypeExpr(alias)
 		}
 		c.errorf(arg.Pos(), "unknown type: %s", ident.Name)
 		return nil
+	}
+	// Qualified type: mod.Type (e.g., http.Response or mymod.User)
+	if field, ok := arg.(*ast.FieldExpr); ok {
+		if ident, ok := field.Object.(*ast.IdentExpr); ok {
+			if bm, ok := c.builtinModules[ident.Name]; ok && bm == "http" {
+				switch field.Field {
+				case "Response":
+					return TypeHttpResponse
+				case "Client":
+					return TypeHttpClient
+				default:
+					c.errorf(arg.Pos(), "module %s has no type %s (available: Response, Client)", ident.Name, field.Field)
+					return nil
+				}
+			}
+			if mi, ok := c.localModules[ident.Name]; ok {
+				if oi, ok := mi.Objs[field.Field]; ok {
+					return &ObjType{Name: oi.Name, Module: ident.Name, Fields: oi.Fields}
+				}
+				if ei, ok := mi.Enums[field.Field]; ok {
+					return &EnumType{Name: ei.Name, Variants: ei.Variants}
+				}
+				c.errorf(arg.Pos(), "module %s has no type %s", ident.Name, field.Field)
+				return nil
+			}
+		}
 	}
 	// Nested generic: array(T), hashmap(K, V), etc. parsed as CallExpr
 	if call, ok := arg.(*ast.CallExpr); ok {
@@ -3602,6 +3745,10 @@ func goTypeName(t ZType) string {
 			return "byte"
 		case "Date":
 			return "time.Time"
+		case "http.Response":
+			return "*ZenthHttpResponse"
+		case "http.Client":
+			return "*ZenthHttpClient"
 		default:
 			return ty.Name
 		}

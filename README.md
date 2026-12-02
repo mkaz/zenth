@@ -101,6 +101,15 @@ cp -r extras/vim/* ~/.config/nvim/
 
 Import the `extras/cot/Zenth.yml` from Settings -> Format.
 
+### Gram & Zed
+
+A Tree-sitter syntax highlighting extension for [Gram](https://gram-editor.com/) and [Zed](https://zed.dev/) is included in `extras/gram/`.
+
+- **Gram:** Open Extensions → **Install Local** (or run `gram: install extension from folder`) and select `extras/gram/`.
+- **Zed:** Open the Command Palette → **`zed: install dev extension`** and select `extras/gram/`.
+
+See [`extras/gram/README.md`](extras/gram/README.md) for local development details.
+
 ### LLMs
 
 A skill is available at `extras/skill` to provide guidance to your LLM on how to

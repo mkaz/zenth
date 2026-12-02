@@ -89,6 +89,15 @@ type Generator struct {
 	needsDateAdd                  bool
 	needsDateSub                  bool
 	needsLgamma                   bool
+	needsHttp                     bool
+	needsHttpJsonMap              bool
+	needsHttpJsonAs               bool
+	needsHttpUrlEncode            bool
+	needsHttpUrlDecode            bool
+	needsToJson                   bool
+	needsFromJsonMap              bool
+	needsFromJsonAs               bool
+	builtinModules                map[string]string
 	flagDecls                     []flagDecl
 	tempCounter                   int
 }
@@ -102,12 +111,13 @@ type flagDecl struct {
 // New creates a new code Generator.
 func New() *Generator {
 	return &Generator{
-		imports:      make(map[string]string),
-		objs:         make(map[string]*ast.ObjDecl),
-		enums:        make(map[string]*ast.EnumDecl),
-		funcs:        make(map[string]*ast.FnDecl),
-		typeAliases:  make(map[string]*ast.TypeExpr),
-		tupleStructs: make(map[string][]string),
+		imports:        make(map[string]string),
+		builtinModules: make(map[string]string),
+		objs:           make(map[string]*ast.ObjDecl),
+		enums:          make(map[string]*ast.EnumDecl),
+		funcs:          make(map[string]*ast.FnDecl),
+		typeAliases:    make(map[string]*ast.TypeExpr),
+		tupleStructs:   make(map[string][]string),
 	}
 }
 
@@ -184,6 +194,56 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	}
 	if g.needsFlag {
 		g.imports["flag"] = ""
+	}
+	if g.needsHttp {
+		g.imports["bytes"] = ""
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["io"] = ""
+		g.imports["net/http"] = ""
+		g.imports["net/http/cookiejar"] = ""
+		g.imports["net/url"] = ""
+		g.imports["os"] = ""
+		g.imports["strings"] = ""
+		g.imports["time"] = ""
+	}
+	if g.needsHttpJsonMap {
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["os"] = ""
+		g.imports["strconv"] = ""
+		g.imports["strings"] = ""
+	}
+	if g.needsHttpJsonAs {
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["os"] = ""
+	}
+	if g.needsHttpUrlEncode {
+		g.imports["net/url"] = ""
+	}
+	if g.needsHttpUrlDecode {
+		g.imports["fmt"] = ""
+		g.imports["net/url"] = ""
+		g.imports["os"] = ""
+	}
+	if g.needsToJson {
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["os"] = ""
+		g.imports["strings"] = ""
+	}
+	if g.needsFromJsonMap {
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["os"] = ""
+		g.imports["strconv"] = ""
+		g.imports["strings"] = ""
+	}
+	if g.needsFromJsonAs {
+		g.imports["encoding/json"] = ""
+		g.imports["fmt"] = ""
+		g.imports["os"] = ""
 	}
 
 	if len(g.imports) > 0 {
@@ -1026,6 +1086,74 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("}")
 		g.writeln("")
 	}
+	if g.needsToJson {
+		g.writeln("func zenth_to_json(v any, pretty bool, indent int) string {")
+		g.writeln("\tvar (")
+		g.writeln("\t\tb   []byte")
+		g.writeln("\t\terr error")
+		g.writeln("\t)")
+		g.writeln("\tif pretty {")
+		g.writeln("\t\tif indent < 0 {")
+		g.writeln("\t\t\tindent = 0")
+		g.writeln("\t\t}")
+		g.writeln("\t\tb, err = json.MarshalIndent(v, \"\", strings.Repeat(\" \", indent))")
+		g.writeln("\t} else {")
+		g.writeln("\t\tb, err = json.Marshal(v)")
+		g.writeln("\t}")
+		g.writeln("\tif err != nil {")
+		g.writeln("\t\tfmt.Fprintf(os.Stderr, \"json() error: %v\\n\", err)")
+		g.writeln("\t\tos.Exit(1)")
+		g.writeln("\t}")
+		g.writeln("\treturn string(b)")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsFromJsonMap {
+		g.writeln(`func zenth_from_json_map(s string) map[string]string {
+	var raw map[string]interface{}
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	if err := dec.Decode(&raw); err != nil {
+		fmt.Fprintf(os.Stderr, "json() decode error: %v\n", err)
+		os.Exit(1)
+	}
+	res := make(map[string]string, len(raw))
+	for k, v := range raw {
+		switch val := v.(type) {
+		case nil:
+			res[k] = ""
+		case string:
+			res[k] = val
+		case json.Number:
+			res[k] = val.String()
+		case float64:
+			res[k] = strconv.FormatFloat(val, 'f', -1, 64)
+		case bool:
+			res[k] = strconv.FormatBool(val)
+		default:
+			b, err := json.Marshal(val)
+			if err != nil {
+				res[k] = fmt.Sprintf("%v", val)
+			} else {
+				res[k] = string(b)
+			}
+		}
+	}
+	return res
+}
+`)
+	}
+	if g.needsFromJsonAs {
+		g.writeln(`func zenth_from_json_as[T any](s string) T {
+	var v T
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		fmt.Fprintf(os.Stderr, "json() decode error: %v\n", err)
+		os.Exit(1)
+	}
+	return v
+}
+`)
+	}
 
 	// Emit tuple struct definitions and conversion helpers for set(tuple(...))
 	for name, fieldTypes := range g.tupleStructs {
@@ -1064,6 +1192,8 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("")
 	}
 
+	g.emitHttpHelpers()
+
 	g.buf.WriteString(body.String())
 
 	return g.buf.String()
@@ -1078,6 +1208,14 @@ func (g *Generator) addImport(imp *ast.ImportDecl) {
 	if imp.IsGoExternal {
 		// External Go module — use path verbatim
 		g.imports[imp.Path] = imp.Alias
+		return
+	}
+	if imp.Path == "http" {
+		name := imp.Alias
+		if name == "" {
+			name = "http"
+		}
+		g.builtinModules[name] = "http"
 		return
 	}
 	goPath := mapImportPath(imp.Path)
@@ -1258,7 +1396,7 @@ func (g *Generator) genObjDecl(s *ast.ObjDecl) {
 	g.writef("type %s struct {\n", s.Name)
 	g.indent++
 	for _, f := range s.Fields {
-		g.writef("%s %s\n", exportName(f.Name), g.genType(f.Type))
+		g.writef("%s %s `json:\"%s\"`\n", exportName(f.Name), g.genType(f.Type), f.Name)
 	}
 	g.indent--
 	g.writeln("}")
@@ -2217,6 +2355,24 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 		g.genFlagCall(c)
 		return
 	}
+	// HTTP module, Client, and Response calls
+	if c.HttpCall != "" {
+		g.genHttpModuleCall(c)
+		return
+	}
+	if c.HttpClientCall != "" {
+		g.genHttpClientCall(c)
+		return
+	}
+	if c.HttpRespMethod != "" {
+		g.genHttpRespMethod(c)
+		return
+	}
+	if c.JsonMethod {
+		g.genJsonMethod(c)
+		return
+	}
+
 	// Args.args() — remaining positional arguments
 	if c.ArgsCall {
 		g.imports["flag"] = ""
@@ -3495,6 +3651,24 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				}
 				g.write(")")
 				return
+			case "json":
+				if c.StrJsonGoType == "" {
+					g.needsFromJsonMap = true
+					g.write("zenth_from_json_map(")
+					g.genExpr(field.Object)
+					g.write(")")
+				} else {
+					g.needsFromJsonAs = true
+					if strings.Contains(c.StrJsonGoType, "time.Time") {
+						g.imports["time"] = ""
+					}
+					g.write("zenth_from_json_as[")
+					g.write(c.StrJsonGoType)
+					g.write("](")
+					g.genExpr(field.Object)
+					g.write(")")
+				}
+				return
 			}
 		}
 	}
@@ -3883,36 +4057,36 @@ func (g *Generator) genType(t *ast.TypeExpr) string {
 			return t.Name
 		}
 	}
-	return genTypeExprResolved(t, g.typeAliases)
+	return g.genTypeExprResolved(t)
 }
 
-func genTypeExprResolved(t *ast.TypeExpr, aliases map[string]*ast.TypeExpr) string {
+func (g *Generator) genTypeExprResolved(t *ast.TypeExpr) string {
 	if t == nil {
 		return ""
 	}
 	if t.IsFunc {
 		params := make([]string, len(t.Params))
 		for i, p := range t.Params {
-			params[i] = genTypeExprResolved(p, aliases)
+			params[i] = g.genTypeExprResolved(p)
 		}
 		ret := ""
 		if t.FuncReturn != nil {
-			ret = " " + genTypeExprResolved(t.FuncReturn, aliases)
+			ret = " " + g.genTypeExprResolved(t.FuncReturn)
 		}
 		return "func(" + strings.Join(params, ", ") + ")" + ret
 	}
 	// Resolve alias: plain name with no params/flags
 	if !t.IsSlice && !t.IsHashmap && !t.IsTuple && !t.IsArray && !t.IsFunc && len(t.Params) == 0 {
-		if alias, ok := aliases[t.Name]; ok {
-			return genTypeExprResolved(alias, aliases)
+		if alias, ok := g.typeAliases[t.Name]; ok {
+			return g.genTypeExprResolved(alias)
 		}
 	}
 	if t.IsHashmap && len(t.Params) == 2 {
-		keyType := genTypeExprResolved(t.Params[0], aliases)
+		keyType := g.genTypeExprResolved(t.Params[0])
 		if !t.Params[0].IsSlice && !t.Params[0].IsHashmap && !t.Params[0].IsTuple && !t.Params[0].IsArray && !t.Params[0].IsFunc && len(t.Params[0].Params) == 0 {
 			keyType = strings.TrimPrefix(keyType, "*")
 		}
-		return "map[" + keyType + "]" + genTypeExprResolved(t.Params[1], aliases)
+		return "map[" + keyType + "]" + g.genTypeExprResolved(t.Params[1])
 	}
 	if t.IsSet && len(t.Params) > 0 {
 		param := t.Params[0]
@@ -3925,15 +4099,15 @@ func genTypeExprResolved(t *ast.TypeExpr, aliases map[string]*ast.TypeExpr) stri
 			structName := "ZenthTuple_" + strings.Join(parts, "_")
 			return "map[" + structName + "]struct{}"
 		}
-		return "map[" + genTypeExprResolved(t.Params[0], aliases) + "]struct{}"
+		return "map[" + g.genTypeExprResolved(t.Params[0]) + "]struct{}"
 	}
 	if t.IsTuple {
 		return "[]interface{}"
 	}
 	if t.IsSlice && len(t.Params) > 0 {
-		return "[]" + genTypeExprResolved(t.Params[0], aliases)
+		return "[]" + g.genTypeExprResolved(t.Params[0])
 	}
-	return mapTypeNameQualified(t)
+	return g.mapTypeNameQualified(t)
 }
 
 func mapTypeName(name string) string {
@@ -3956,8 +4130,17 @@ func mapTypeName(name string) string {
 	}
 }
 
-func mapTypeNameQualified(t *ast.TypeExpr) string {
+func (g *Generator) mapTypeNameQualified(t *ast.TypeExpr) string {
 	if t.Module != "" {
+		if bm, ok := g.builtinModules[t.Module]; ok && bm == "http" {
+			g.needsHttp = true
+			switch t.Name {
+			case "Response":
+				return "*ZenthHttpResponse"
+			case "Client":
+				return "*ZenthHttpClient"
+			}
+		}
 		return "*" + t.Module + "." + exportName(t.Name)
 	}
 	return mapTypeName(t.Name)
@@ -4025,4 +4208,40 @@ func mapModuleCall(module, fn string) string {
 		}
 	}
 	return ""
+}
+
+func (g *Generator) genJsonMethod(c *ast.CallExpr) {
+	field := c.Callee.(*ast.FieldExpr)
+	g.needsToJson = true
+
+	var prettyArg ast.Node
+	var indentArg ast.Node
+	for _, arg := range c.Args {
+		if na, ok := arg.(*ast.NamedArgExpr); ok {
+			switch na.Name {
+			case "pretty":
+				prettyArg = na.Value
+			case "indent":
+				indentArg = na.Value
+			}
+		}
+	}
+
+	g.write("zenth_to_json(")
+	g.genExpr(field.Object)
+	g.write(", ")
+	if prettyArg != nil {
+		g.genExpr(prettyArg)
+	} else if indentArg != nil {
+		g.write("true")
+	} else {
+		g.write("false")
+	}
+	g.write(", ")
+	if indentArg != nil {
+		g.genExpr(indentArg)
+	} else {
+		g.write("2")
+	}
+	g.write(")")
 }

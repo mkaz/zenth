@@ -1,0 +1,71 @@
+enum Role {
+    Admin = "admin";
+    Member = "member";
+}
+
+obj User {
+    name: Str;
+    pass: Str;
+}
+
+obj Address {
+    city: Str;
+    zip: Int;
+}
+
+obj Profile {
+    name: Str;
+    age: Int;
+    score: Float;
+    active: Bool;
+    role: Role;
+    tags: Array(Str);
+    address: Address;
+}
+
+fn main() {
+    // Basic object decode
+    let raw = '{"name":"Alice","pass":"secret"}';
+    let user = raw.json(User);
+    Println("user=" + user.name + ":" + user.pass);
+
+    // Extra fields ignored, missing fields get zero values
+    let partial = '{"name":"Bob","extra":99}';
+    let bob = partial.json(User);
+    Println("partial=" + bob.name + ":" + bob.pass + "<end>");
+
+    // Nested object, array, enum, primitives
+    let prof_json = '{"name":"Ada","age":36,"score":98.5,"active":true,"role":"admin","tags":["math","code"],"address":{"city":"London","zip":10001}}';
+    let prof = prof_json.json(Profile);
+    Println("prof=" + prof.name + "," + Str(prof.age) + "," + Str(prof.score) + "," + Str(prof.active) + "," + Str(prof.role) + "," + Str(Len(prof.tags)) + "," + prof.tags[0] + "," + prof.address.city + "," + Str(prof.address.zip));
+
+    // Round-trip: obj -> json -> obj
+    let roundtrip = user.json().json(User);
+    Println("roundtrip=" + roundtrip.name + ":" + roundtrip.pass);
+
+    // Array of objects and array of ints
+    let users_json = '[{"name":"Alice","pass":"p1"},{"name":"Bob","pass":"p2"}]';
+    let users = users_json.json(Array(User));
+    Println("users=" + Str(Len(users)) + ":" + users[0].name + ":" + users[1].name);
+
+    let nums = '[10, 20, 30]'.json(Array(Int));
+    Println("nums=" + Str(Len(nums)) + ":" + Str(nums[0] + nums[2]));
+
+    // Typed Hashmaps
+    let scores = '{"alice":10,"bob":25}'.json(Hashmap(Str, Int));
+    Println("scores=" + Str(scores["alice"]) + ":" + Str(scores["bob"]));
+
+    let by_id = '{"1":"one","2":"two"}'.json(Hashmap(Int, Str));
+    Println("by_id=" + by_id[1] + ":" + by_id[2]);
+
+    // Primitives
+    let n = "42".json(Int);
+    let f = "3.5".json(Float);
+    let b = "true".json(Bool);
+    let s = '"hello"'.json(Str);
+    Println("prims=" + Str(n) + "," + Str(f) + "," + Str(b) + "," + s);
+
+    // Untyped object decode -> Hashmap(Str, Str)
+    let untyped = '{"name":"Alice","age":30,"ok":true,"empty":null}'.json();
+    Println("untyped=" + untyped["name"] + "," + untyped["age"] + "," + untyped["ok"] + "," + untyped["empty"] + "<end>");
+}

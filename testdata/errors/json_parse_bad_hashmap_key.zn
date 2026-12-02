@@ -1,0 +1,5 @@
+fn main() {
+    let raw = '{"true":1}';
+    let m = raw.json(Hashmap(Bool, Int));
+    Println(Str(m));
+}

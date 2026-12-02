@@ -1,0 +1,15 @@
+import "http";
+
+fn main() {
+    let encoded = http.url_encode("hello world & zenth=1");
+    Println("encoded=" + encoded);
+    let decoded = http.url_decode(encoded);
+    Println("decoded=" + decoded);
+
+    let client = http.Client(base_url="https://api.example.com", timeout=10);
+    client.set_header("X-App", "zenth");
+    Println("base=" + client.base_url);
+    Println("hdr=" + client.headers["X-App"]);
+    client.remove_header("X-App");
+    Println("after_remove=" + Str(client.headers.exists("X-App")));
+}

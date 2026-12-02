@@ -30,6 +30,7 @@ let root = m.sqrt(16.0);
 | Zenth module | Maps to | Common functions |
 |-------------|---------|-----------------|
 | `fmt` | Go `fmt` | `println`, `printf`, `sprintf` |
+| `http` | Built-in HTTP client | `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `request`, `Client` (see [HTTP Requests](http.md)) |
 | `math` | Go `math` | `sqrt`, `abs`, `pow`, `min`, `max` |
 | `os` | Go `os` | `exit`, `args` |
 | `strings` or `Str` | Go `strings` | `split`, `join`, `contains`, `replace`, `trim` |

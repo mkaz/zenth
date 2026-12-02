@@ -1,0 +1,25 @@
+import "http";
+
+obj User {
+    name: Str;
+    pass: Str;
+}
+
+fn test_post() {
+    let api = http.Client(
+        base_url="https://httpbin.org",
+        timeout=10,
+    );
+
+    let form = Hashmap(Str, Str);
+    form["name"] = "Alice";
+    form["pass"] = "secret";
+
+    let resp = api.post("/post", data=form);
+    resp.raise_for_status();
+    let response = resp.json();
+    let data = response["form"];
+    let user = data.json(User);
+    AssertEq("Alice", user.name);
+    AssertEq("secret", user.pass);
+}

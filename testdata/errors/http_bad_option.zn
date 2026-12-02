@@ -1,0 +1,6 @@
+import "http";
+
+fn main() {
+    let r = http.get("https://example.com", invalid_opt=123);
+    Println(r.status);
+}

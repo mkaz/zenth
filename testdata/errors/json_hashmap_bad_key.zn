@@ -1,0 +1,5 @@
+fn main() {
+    var m = Hashmap(Float, Str);
+    m[1.5] = "a";
+    Println(m.json());
+}

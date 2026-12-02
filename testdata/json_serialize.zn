@@ -1,0 +1,58 @@
+obj Dog {
+    name: Str;
+    breed: Str;
+}
+
+obj Kennel {
+    title: Str;
+    dogs: Array(Dog);
+}
+
+obj Custom {
+    val: Int;
+
+    fn json() -> Str {
+        return "custom:{self.val}";
+    }
+}
+
+fn main() {
+    let stark = Dog(name="Stark", breed="Husky");
+    Println("compact=" + stark.json());
+    Println("pretty=" + stark.json(pretty=true));
+    Println("indent4=" + stark.json(pretty=true, indent=4));
+    Println("indent_only=" + stark.json(indent=3));
+    Println("pretty_false=" + stark.json(pretty=false, indent=4));
+
+    let use_pretty = true;
+    let spaces = 2;
+    Println("dynamic=" + stark.json(pretty=use_pretty, indent=spaces));
+
+    let kennel = Kennel(
+        title="North",
+        dogs=[stark, Dog(name="Ghost", breed="Direwolf")],
+    );
+    Println("nested=" + kennel.json());
+
+    let nums = [1, 2, 3];
+    Println("arr=" + nums.json());
+    Println("arr_pretty=" + nums.json(pretty=true));
+    var empty_arr: Array(Str) = [];
+    Println("arr_empty=" + empty_arr.json());
+
+    var scores = Hashmap(Str, Int);
+    scores["alice"] = 10;
+    scores["bob"] = 20;
+    Println("map=" + scores.json());
+    Println("map_pretty=" + scores.json(pretty=true, indent=4));
+
+    var int_map = Hashmap(Int, Str);
+    int_map[1] = "one";
+    Println("int_map=" + int_map.json());
+
+    var empty_map = Hashmap(Str, Str);
+    Println("map_empty=" + empty_map.json());
+
+    let c = Custom(val=42);
+    Println("override=" + c.json());
+}

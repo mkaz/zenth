@@ -366,3 +366,61 @@ let mid = s[1:4];    // "ell"
 ```
 
 String slicing is Unicode-aware (operates on runes, not bytes).
+
+## Parsing JSON
+
+Use `.json(Type)` on a `Str` to parse a JSON string directly into a typed Zenth `obj`, `Array(...)`, `Hashmap(...)`, or primitive value:
+
+```zenth
+obj User {
+    name: Str;
+    pass: Str;
+}
+
+fn main() {
+    let raw = '{"name":"Alice","pass":"secret"}';
+    let user = raw.json(User);
+    Println(user.name); // Alice
+    Println(user.pass); // secret
+}
+```
+
+Nested objects, arrays, hashmaps, enums, and primitive types all decode automatically:
+
+```zenth
+obj Item {
+    title: Str;
+    qty: Int;
+}
+
+fn main() {
+    // Decode a JSON array of objects
+    let list_raw = '[{"title":"Book","qty":2},{"title":"Pen","qty":5}]';
+    let items = list_raw.json(Array(Item));
+    Println(items[0].title); // Book
+
+    // Decode into a typed Hashmap (Str, Int, or Enum keys)
+    let scores = '{"alice":10,"bob":25}'.json(Hashmap(Str, Int));
+    Println(scores["bob"]); // 25
+
+    // Decode JSON primitives
+    let n = "42".json(Int);       // 42
+    let f = "3.5".json(Float);    // 3.5
+    let ok = "true".json(Bool);   // true
+}
+```
+
+Call `.json()` with no arguments to decode a JSON object string into a `Hashmap(Str, Str)` without declaring an `obj` first:
+
+```zenth
+let raw = '{"name":"Alice","age":30,"active":true}';
+let data = raw.json();
+Println(data["name"]);   // Alice
+Println(data["age"]);    // 30
+Println(data["active"]); // true
+```
+
+Notes:
+- Use single-quoted raw strings (`'{"name":"Alice"}'`) when writing JSON literals so `{...}` isn't treated as string interpolation.
+- Extra keys in the JSON input are ignored; fields missing from the JSON receive their type's zero value (`""`, `0`, `0.0`, `false`).
+- Invalid JSON prints an error to `stderr` and exits with a non-zero status code.

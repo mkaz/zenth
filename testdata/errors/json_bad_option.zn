@@ -1,0 +1,8 @@
+obj Dog {
+    name: Str;
+}
+
+fn main() {
+    let d = Dog(name="Stark");
+    Println(d.json(foo=1));
+}

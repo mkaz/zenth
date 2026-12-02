@@ -1,0 +1,5 @@
+fn main() {
+    let raw = '{"name":"Alice"}';
+    let u = raw.json(pretty=true);
+    Println(Str(u));
+}

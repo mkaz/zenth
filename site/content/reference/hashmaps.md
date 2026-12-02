@@ -228,3 +228,28 @@ for key in grid {
 ```
 
 All tuple element types must be comparable (built-in types like `Int`, `Str`, `Float`, `Bool`). Tuples containing arrays or other non-comparable types cannot be used as keys.
+
+## JSON Serialization
+
+Hashmaps with `Str`, `Int`, or `Enum` keys can be serialized to a JSON string with `.json()`. Keys are emitted in sorted order. Pass `pretty=true` (default 2-space indent) and optionally `indent=N` for formatted output:
+
+```zenth
+var scores = Hashmap(Str, Int);
+scores["alice"] = 10;
+scores["bob"] = 20;
+
+Println(scores.json());
+// {"alice":10,"bob":20}
+
+Println(scores.json(pretty=true));
+// {
+//   "alice": 10,
+//   "bob": 20
+// }
+
+Println(scores.json(pretty=true, indent=4));
+// {
+//     "alice": 10,
+//     "bob": 20
+// }
+```

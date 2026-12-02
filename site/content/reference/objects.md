@@ -148,6 +148,82 @@ fn main() {
 }
 ```
 
+## JSON Serialization
+
+Every object has a built-in `.json()` method that serializes its fields to a JSON string using the exact Zenth field names:
+
+```zenth
+obj Dog {
+    name: Str;
+    breed: Str;
+}
+
+fn main() {
+    let stark = Dog(name="Stark", breed="Husky");
+    Println(stark.json());
+    // {"name":"Stark","breed":"Husky"}
+}
+```
+
+Pass `pretty=true` for formatted multi-line JSON (defaults to 2-space indentation), and optionally `indent=N` to customize the number of spaces:
+
+```zenth
+Println(stark.json(pretty=true));
+// {
+//   "name": "Stark",
+//   "breed": "Husky"
+// }
+
+Println(stark.json(pretty=true, indent=4));
+// {
+//     "name": "Stark",
+//     "breed": "Husky"
+// }
+
+// Passing indent=N implies pretty=true
+Println(stark.json(indent=4));
+```
+
+Nested objects, arrays, and hashmaps are serialized recursively:
+
+```zenth
+obj Kennel {
+    title: Str;
+    dogs: Array(Dog);
+}
+
+let kennel = Kennel(
+    title="North",
+    dogs=[Dog(name="Stark", breed="Husky")],
+);
+Println(kennel.json(pretty=true));
+```
+
+If an object defines its own `fn json() -> ...` method, that custom method takes precedence over the built-in serializer.
+
+### Parsing from JSON
+
+To convert a JSON string back into an object, call `.json(ObjType)` on the string:
+
+```zenth
+obj User {
+    name: Str;
+    pass: Str;
+}
+
+fn main() {
+    let raw = '{"name":"Alice","pass":"secret"}';
+    let user = raw.json(User);
+    Println(user.name); // Alice
+
+    // Also works with arrays of objects
+    let list = '[{"name":"Alice","pass":"p1"},{"name":"Bob","pass":"p2"}]'.json(Array(User));
+    Println(Len(list)); // 2
+}
+```
+
+Extra JSON keys are ignored, and any fields omitted from the JSON string receive their type's zero value. See [Strings — Parsing JSON](/reference/strings/#parsing-json) for more examples.
+
 ## Complete Example
 
 ```zenth
