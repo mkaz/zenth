@@ -172,14 +172,22 @@ let o = "77".to_int(8);      // 63
 
 Without an argument, `.to_int()` parses as base 10.
 
-## String Length
+## String Length and Emptiness
 
-Use `Len()` or `.length()` to get the length of a string:
+Use `Len()` or `.length()` to get the length of a string, and `.is_empty()` to check whether a string has length zero:
 
 ```zenth
 let s = "hello";
 Println(Len(s));           // 5
 Println(s.length());       // 5
+Println(s.is_empty());     // false
+Println("".is_empty());    // true
+
+// Common pattern with .strip()
+let blank = "   \t  ";
+if blank.strip().is_empty() {
+    Println("blank line");
+}
 ```
 
 ## Containment
@@ -290,6 +298,52 @@ Use `.split_once(sep)` when you only need two pieces. It returns a tuple `(left,
 let (cmd, value) = "forward 10".split_once(" ");
 Println(cmd);   // "forward"
 Println(value); // "10"
+```
+
+### Lines
+
+Use `.lines()` to split a string into an `Array(Str)` of lines. It handles both `\n` and `\r\n` line endings, drops a single trailing newline, and returns an empty array for an empty string:
+
+```zenth
+let text = "alpha\nbeta\ngamma\n";
+let lines = text.lines();
+Println(lines.length());  // 3
+Println(lines[0]);        // "alpha"
+
+// Works naturally with multi-line strings
+let block = """
+10
+20
+30
+""";
+let total = block.lines().to_int().sum();
+Println(total);  // 60
+
+// Empty string produces an empty array
+Println("".lines().is_empty());  // true
+```
+
+### Characters
+
+Use `.chars()` to split a string into an `Array(Str)` of single Unicode characters:
+
+```zenth
+let letters = "hello".chars();
+Println(letters.length());    // 5
+Println(letters.join("-"));   // "h-e-l-l-o"
+
+// Unicode-aware (operates on runes, not raw bytes)
+let uni = "hé🚀".chars();
+Println(uni.length());        // 3
+Println(uni[1]);              // "é"
+Println(uni[2]);              // "🚀"
+
+// Chain with array methods like filter and map
+let digits = "a1b2c3".chars().filter(fn(c) c.is_digit()).join("");
+Println(digits);              // "123"
+
+// Empty string produces an empty array
+Println("".chars().is_empty());  // true
 ```
 
 ## Character Classification

@@ -2,7 +2,19 @@ fn main() {
     let a = "abc";
     let ch = a[1];
     Println("ch={ch}");
+    Println("a0={a[0]}");
+    Println("a2={a[2]}");
 
-    let u = "hé";
+    let u = "héllo";
+    Println("u0={u[0]}");
     Println("u1={u[1]}");
+    Println("u2={u[2]}");
+    Println("u4={u[4]}");
+
+    let e = "a🚀日本z";
+    Println("e0={e[0]}");
+    Println("e1={e[1]}");
+    Println("e2={e[2]}");
+    Println("e3={e[3]}");
+    Println("e4={e[4]}");
 }

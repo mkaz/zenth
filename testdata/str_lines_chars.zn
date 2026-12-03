@@ -1,0 +1,65 @@
+// Test Str.lines() and Str.chars()
+fn main() {
+    // Str.lines()
+    let basic = "alpha\nbeta\ngamma".lines();
+    Println("basic_len=" + Str(basic.length()));
+    Println("basic=" + basic.join("|"));
+
+    let trailing = "one\ntwo\nthree\n".lines();
+    Println("trailing_len=" + Str(trailing.length()));
+    Println("trailing=" + trailing.join("|"));
+
+    let cr = Chr(13);
+    let crlf = ("x" + cr + "\ny" + cr + "\nz" + cr + "\n").lines();
+    Println("crlf_len=" + Str(crlf.length()));
+    Println("crlf=" + crlf.join("|"));
+
+    let single = "only".lines();
+    Println("single_len=" + Str(single.length()));
+    Println("single0=" + single[0]);
+
+    let empty_lines = "".lines();
+    Println("empty_lines_len=" + Str(empty_lines.length()));
+    Println("empty_lines_empty=" + Str(empty_lines.is_empty()));
+
+    let with_blank = "a\n\nb".lines();
+    Println("blank_len=" + Str(with_blank.length()));
+    Println("blank=" + with_blank.join("|"));
+
+    let trailing_blank = "a\n\n".lines();
+    Println("tblank_len=" + Str(trailing_blank.length()));
+    Println("tblank=" + trailing_blank.join("|"));
+
+    let multi = """
+first
+second
+third
+""";
+    Println("multi=" + multi.lines().join(","));
+
+    let sum = "10\n20\n30\n".lines().to_int().sum();
+    Println("sum=" + Str(sum));
+
+    // Str.chars()
+    let cs = "hello".chars();
+    Println("cs_len=" + Str(cs.length()));
+    Println("cs=" + cs.join("-"));
+
+    let uni = "héllo".chars();
+    Println("uni_len=" + Str(uni.length()));
+    Println("uni1=" + uni[1]);
+    Println("uni=" + uni.join("-"));
+
+    let emoji = "a🚀日本".chars();
+    Println("emoji_len=" + Str(emoji.length()));
+    Println("emoji1=" + emoji[1]);
+    Println("emoji2=" + emoji[2]);
+    Println("emoji3=" + emoji[3]);
+
+    let empty_chars = "".chars();
+    Println("empty_chars_len=" + Str(empty_chars.length()));
+    Println("empty_chars_empty=" + Str(empty_chars.is_empty()));
+
+    let digits = "a1b2c3".chars().filter(fn(c) c.is_digit()).join("");
+    Println("digits=" + digits);
+}

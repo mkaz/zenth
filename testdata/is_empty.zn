@@ -1,0 +1,35 @@
+// Test .is_empty() on Str and Array
+fn main() {
+    // Str.is_empty()
+    let empty_str = "";
+    let non_empty_str = "hello";
+    let space_str = "   ";
+    Println("str_empty=" + Str(empty_str.is_empty()));
+    Println("str_non_empty=" + Str(non_empty_str.is_empty()));
+    Println("str_space=" + Str(space_str.is_empty()));
+    Println("str_stripped=" + Str(space_str.strip().is_empty()));
+    Println("str_not_empty=" + Str(!non_empty_str.is_empty()));
+
+    // Array.is_empty()
+    let empty_ints: Array(Int) = [];
+    let nums = [1, 2, 3];
+    let empty_lit = [];
+    Println("arr_empty=" + Str(empty_ints.is_empty()));
+    Println("arr_non_empty=" + Str(nums.is_empty()));
+    Println("arr_lit_empty=" + Str(empty_lit.is_empty()));
+
+    // Drain mutable array with !is_empty()
+    var stack = ["a", "b", "c"];
+    var popped: Array(Str) = [];
+    for !stack.is_empty() {
+        popped.add(stack.pop());
+    }
+    Println("drained=" + Str(stack.is_empty()));
+    Println("popped=" + popped.join(","));
+
+    // Chained with filter
+    let none = nums.filter(fn(x) x > 10);
+    Println("filtered_empty=" + Str(none.is_empty()));
+    let some = nums.filter(fn(x) x > 1);
+    Println("filtered_non_empty=" + Str(some.is_empty()));
+}

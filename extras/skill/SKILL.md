@@ -206,6 +206,8 @@ The first newline after opening `"""` and the last newline before closing `"""` 
 "a-b-a".replace("a", "x", 1) // "x-b-a" (limit replacements)
 "a,b,c".split(",")           // ["a", "b", "c"]
 "hello world".split()        // ["hello", "world"] (whitespace)
+"a\nb\nc\n".lines()          // ["a", "b", "c"] (handles \n and \r\n, "" -> [])
+"héllo".chars()              // ["h", "é", "l", "l", "o"] (Unicode characters, "" -> [])
 "hi".contains("h")           // true
 ".".repeat(5)                // "....."
 "hello".pad_left(10)         // "     hello"
@@ -213,6 +215,7 @@ The first newline after opening `"""` and the last newline before closing `"""` 
 "42".pad_left(5, "0")        // "00042"
 Len("hello")                 // 5
 "hello".length()             // 5
+"".is_empty()                // true ("hello".is_empty() -> false)
 "hello".to_int()             // error; use on numeric strings
 "42".to_int()                // 42
 "ff".to_int(16)              // 255 (with base)
@@ -364,10 +367,12 @@ Note: `.contains()` is a bounds check only, not sequence membership.
 let numbers = [1, 2, 3, 4, 5];
 let names: Array(Str) = [];       // empty with type annotation
 
-// Access and length
+// Access, length, and emptiness
 Println(numbers[0]);
 Println(Len(numbers));
 Println(numbers.length());
+Println(numbers.is_empty());      // false
+Println(names.is_empty());        // true
 
 // Mutating (requires var)
 var items: Array(Int) = [];

@@ -618,3 +618,43 @@ func TestEnumStringMethod(t *testing.T) {
 	assertContains(t, out, "func (e Dir) String() string")
 	assertContains(t, out, "return string(e)")
 }
+
+// ---------- Str.lines(), Str.chars(), .is_empty(), zenth_str_index ----------
+
+func TestStrLinesCodegen(t *testing.T) {
+	src := `fn main() { let ls = "a\nb".lines(); Println(Str(ls.length())); }`
+	out := generate(t, src)
+	assertContains(t, out, `"strings"`)
+	assertContains(t, out, `zenth_str_lines("a\nb")`)
+	assertContains(t, out, "func zenth_str_lines(s string) []string")
+}
+
+func TestStrCharsCodegen(t *testing.T) {
+	src := `fn main() { let cs = "hi".chars(); Println(Str(cs.length())); }`
+	out := generate(t, src)
+	assertContains(t, out, `"strings"`)
+	assertContains(t, out, `strings.Split("hi", "")`)
+}
+
+func TestIsEmptyStrAndArrayCodegen(t *testing.T) {
+	src := `
+		fn main() {
+			let s = "";
+			let a: Array(Int) = [];
+			Println(Str(s.is_empty()));
+			Println(Str(a.is_empty()));
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, "(len(s) == 0)")
+	assertContains(t, out, "(len(a) == 0)")
+}
+
+func TestStrIndexNoRuneSliceAlloc(t *testing.T) {
+	src := `fn main() { let s = "hello"; Println(s[1]); }`
+	out := generate(t, src)
+	assertContains(t, out, `"unicode/utf8"`)
+	assertContains(t, out, "func zenth_str_index(s string, i int) string")
+	assertContains(t, out, "utf8.DecodeRuneInString")
+	assertNotContains(t, out, "[]rune(s)")
+}

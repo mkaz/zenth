@@ -1448,6 +1448,12 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SliceMethod = true
 				return TypeInt
+			case "is_empty":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "is_empty() takes no arguments, got %d", len(e.Args))
+				}
+				e.SliceMethod = true
+				return TypeBool
 			case "last":
 				if len(e.Args) != 0 {
 					c.errorf(e.Pos(), "last() takes no arguments, got %d", len(e.Args))
@@ -2086,6 +2092,24 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.StringMethod = "length"
 				return TypeInt
+			case "is_empty":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "is_empty() takes no arguments, got %d", len(e.Args))
+				}
+				e.StringMethod = "is_empty"
+				return TypeBool
+			case "lines":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "lines() takes no arguments, got %d", len(e.Args))
+				}
+				e.StringMethod = "lines"
+				return &SliceType{Elem: TypeStr}
+			case "chars":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "chars() takes no arguments, got %d", len(e.Args))
+				}
+				e.StringMethod = "chars"
+				return &SliceType{Elem: TypeStr}
 			case "contains":
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "contains() takes exactly 1 argument, got %d", len(e.Args))

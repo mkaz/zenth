@@ -35,6 +35,7 @@ type Generator struct {
 	needsSliceToStr               bool
 	needsStrIndex                 bool
 	needsStrSlice                 bool
+	needsStrLines                 bool
 	needsMap                      bool
 	needsFilter                   bool
 	needsSplitOnce                bool
@@ -199,6 +200,12 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	}
 	if g.needsFlag {
 		g.imports["flag"] = ""
+	}
+	if g.needsStrIndex {
+		g.imports["unicode/utf8"] = ""
+	}
+	if g.needsStrLines {
+		g.imports["strings"] = ""
 	}
 	if g.needsHttp {
 		g.imports["bytes"] = ""
@@ -649,8 +656,54 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	}
 	if g.needsStrIndex {
 		g.writeln("func zenth_str_index(s string, i int) string {")
-		g.writeln("\tr := []rune(s)")
-		g.writeln("\treturn string(r[i])")
+		g.writeln("\tif i < 0 || i >= len(s) {")
+		g.writeln("\t\tpanic(\"string index out of range\")")
+		g.writeln("\t}")
+		g.writeln("\tpos := 0")
+		g.writeln("\tfor pos <= i && s[pos] < 0x80 {")
+		g.writeln("\t\tpos++")
+		g.writeln("\t}")
+		g.writeln("\tif pos > i {")
+		g.writeln("\t\treturn s[i : i+1]")
+		g.writeln("\t}")
+		g.writeln("\tidx := pos")
+		g.writeln("\tfor pos < len(s) {")
+		g.writeln("\t\tif s[pos] < 0x80 {")
+		g.writeln("\t\t\tif idx == i {")
+		g.writeln("\t\t\t\treturn s[pos : pos+1]")
+		g.writeln("\t\t\t}")
+		g.writeln("\t\t\tpos++")
+		g.writeln("\t\t} else {")
+		g.writeln("\t\t\tr, size := utf8.DecodeRuneInString(s[pos:])")
+		g.writeln("\t\t\tif idx == i {")
+		g.writeln("\t\t\t\tif r == utf8.RuneError && size == 1 {")
+		g.writeln("\t\t\t\t\treturn string(r)")
+		g.writeln("\t\t\t\t}")
+		g.writeln("\t\t\t\treturn s[pos : pos+size]")
+		g.writeln("\t\t\t}")
+		g.writeln("\t\t\tpos += size")
+		g.writeln("\t\t}")
+		g.writeln("\t\tidx++")
+		g.writeln("\t}")
+		g.writeln("\tpanic(\"string index out of range\")")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsStrLines {
+		g.writeln("func zenth_str_lines(s string) []string {")
+		g.writeln("\tif s == \"\" {")
+		g.writeln("\t\treturn []string{}")
+		g.writeln("\t}")
+		g.writeln("\tif strings.HasSuffix(s, \"\\r\\n\") {")
+		g.writeln("\t\ts = s[:len(s)-2]")
+		g.writeln("\t} else if strings.HasSuffix(s, \"\\n\") {")
+		g.writeln("\t\ts = s[:len(s)-1]")
+		g.writeln("\t}")
+		g.writeln("\tlines := strings.Split(s, \"\\n\")")
+		g.writeln("\tfor i, line := range lines {")
+		g.writeln("\t\tlines[i] = strings.TrimSuffix(line, \"\\r\")")
+		g.writeln("\t}")
+		g.writeln("\treturn lines")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -3209,6 +3262,11 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(field.Object)
 				g.write(")")
 				return
+			case "is_empty":
+				g.write("(len(")
+				g.genExpr(field.Object)
+				g.write(") == 0)")
+				return
 			case "last":
 				g.needsLast = true
 				g.write("zenth_last(")
@@ -3668,6 +3726,24 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write("len(")
 				g.genExpr(field.Object)
 				g.write(")")
+				return
+			case "is_empty":
+				g.write("(len(")
+				g.genExpr(field.Object)
+				g.write(") == 0)")
+				return
+			case "lines":
+				g.needsStrLines = true
+				g.imports["strings"] = ""
+				g.write("zenth_str_lines(")
+				g.genExpr(field.Object)
+				g.write(")")
+				return
+			case "chars":
+				g.imports["strings"] = ""
+				g.write("strings.Split(")
+				g.genExpr(field.Object)
+				g.write(`, "")`)
 				return
 			case "contains":
 				g.imports["strings"] = ""

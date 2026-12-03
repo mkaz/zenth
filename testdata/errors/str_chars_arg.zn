@@ -1,0 +1,5 @@
+fn main() {
+    let s = "abc";
+    let cs = s.chars(1);
+    Println(Str(cs.length()));
+}

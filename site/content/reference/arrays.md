@@ -46,13 +46,30 @@ let first = numbers[0];   // 1
 let third = numbers[2];   // 3
 ```
 
-## Length
+## Length and Emptiness
 
-Use `Len()` to get the number of elements:
+Use `Len()` or `.length()` to get the number of elements, and `.is_empty()` to check whether an array contains no elements:
 
 ```zenth
 let items = [10, 20, 30];
-Println(Len(items));       // 3
+Println(Len(items));          // 3
+Println(items.length());      // 3
+Println(items.is_empty());    // false
+
+let empty: Array(Int) = [];
+Println(empty.is_empty());    // true
+
+// Drain a mutable array in a loop
+var queue = ["a", "b", "c"];
+for !queue.is_empty() {
+    Println(queue.pop(0));
+}
+
+// Check filtered results
+let big = items.filter(fn(x) x > 100);
+if big.is_empty() {
+    Println("no matches");
+}
 ```
 
 ## Iterating

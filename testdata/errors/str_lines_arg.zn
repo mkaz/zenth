@@ -1,0 +1,5 @@
+fn main() {
+    let s = "a\nb";
+    let lines = s.lines("\n");
+    Println(Str(lines.length()));
+}

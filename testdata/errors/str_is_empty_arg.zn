@@ -1,0 +1,4 @@
+fn main() {
+    let s = "abc";
+    Println(Str(s.is_empty(1)));
+}
