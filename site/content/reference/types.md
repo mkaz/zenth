@@ -132,10 +132,11 @@ Primitive types (`Int`, `Str`, `Bool`, `Float`) cannot be nil.
 
 ### Range Objects
 
-`Range(start, end)` and `Rangei(start, end)` return a **range object** — a lightweight value type that is iterable and supports O(1) containment checks.
+`Range(n)`, `Range(start, end)`, and `Rangei(start, end)` return a **range object** — a lightweight value type that is iterable and supports O(1) containment checks. Calling `Range(n)` with a single argument is equivalent to `Range(0, n)`.
 
 ```zenth
-let r  = Range(0, 10);    // exclusive: [0, 9]
+let r0 = Range(10);       // shorthand for Range(0, 10): [0, 9]
+let r  = Range(1, 10);    // exclusive: [1, 9]
 let ri = Rangei(0, 10);   // inclusive: [0, 10]
 let rs = Range(0, 20, 3); // with step: [0, 3, 6, 9, 12, 15, 18]
 ```
@@ -157,8 +158,12 @@ let rs = Range(0, 20, 3); // with step: [0, 3, 6, 9, 12, 15, 18]
 Range objects are iterable in `for-in` loops:
 
 ```zenth
-for i in Range(0, 5) {
+for i in Range(5) {
     Println(i);   // 0 1 2 3 4
+}
+
+for i in Range(2, 5) {
+    Println(i);   // 2 3 4
 }
 
 for i, v in Rangei(10, 13) {

@@ -37,4 +37,26 @@ fn main() {
     for i, v in Range(10, 13) {
         Println("i=" + Str(i) + " v=" + Str(v));
     }
+
+    // One-argument Range(n) equivalent to Range(0, n)
+    let single = Range(5);
+    Println("Range(5): " + Str(Len(single)));
+    var out: Array(Str) = [];
+    for n in single {
+        out.add(Str(n));
+    }
+    Println("single=" + out.join(","));
+    Println("contains0=" + Str(single.contains(0)));
+    Println("contains4=" + Str(single.contains(4)));
+    Println("contains5=" + Str(single.contains(5)));
+    Println("contains_neg=" + Str(single.contains(-1)));
+
+    // Edge cases: Range(0) and Range(-3)
+    Println("Range(0): " + Str(Len(Range(0))));
+    Println("Range(-3): " + Str(Len(Range(-3))));
+    var ticks = 0;
+    for _ in Range(4) {
+        ticks += 1;
+    }
+    Println("ticks=" + Str(ticks));
 }

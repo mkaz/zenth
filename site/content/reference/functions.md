@@ -170,7 +170,7 @@ Zenth provides several built-in functions that are always available:
 | `Signbit(x)` | Return `true` if `x` is negative (returns `Bool`) |
 | `Erf(x)` / `Erfc(x)` | Error function and complementary error function |
 | `Gamma(x)` / `Lgamma(x)` | Gamma function and natural log of Gamma |
-| `Range(start, end[, step])` | Build an exclusive range object |
+| `Range(end)` / `Range(start, end[, step])` | Build an exclusive range object (`Range(n)` is equivalent to `Range(0, n)`) |
 | Array `.total()` | Sum of all elements (same type as array) |
 | Array `.mean()` | Arithmetic mean (returns `Float`) |
 | Array `.median()` | Median value (returns `Float`) |

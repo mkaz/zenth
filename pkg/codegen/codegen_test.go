@@ -658,3 +658,9 @@ func TestStrIndexNoRuneSliceAlloc(t *testing.T) {
 	assertContains(t, out, "utf8.DecodeRuneInString")
 	assertNotContains(t, out, "[]rune(s)")
 }
+
+func TestRangeSingleArg(t *testing.T) {
+	src := `fn main() { let r = Range(5); Println(Str(Len(r))); }`
+	out := generate(t, src)
+	assertContains(t, out, "ZenthRange{Start: 0, End: 5, Step: 1, Inclusive: false}")
+}

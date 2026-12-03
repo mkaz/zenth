@@ -2888,7 +2888,7 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 		}
 		return
 	}
-	// Range/Rangei accept 2 or 3 int args
+	// Range accepts 1, 2, or 3 int args; Rangei accepts 2 or 3 int args
 	if info.Name == "Range" || info.Name == "Rangei" {
 		for i, arg := range e.Args {
 			if named, ok := arg.(*ast.NamedArgExpr); ok {
@@ -2901,7 +2901,11 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 				c.errorf(arg.Pos(), "argument %d to %s must be Int, got %s", i+1, info.Name, argType)
 			}
 		}
-		if len(e.Args) < 2 || len(e.Args) > 3 {
+		if info.Name == "Range" {
+			if len(e.Args) < 1 || len(e.Args) > 3 {
+				c.errorf(e.Pos(), "%s expects 1, 2, or 3 arguments, got %d", info.Name, len(e.Args))
+			}
+		} else if len(e.Args) < 2 || len(e.Args) > 3 {
 			c.errorf(e.Pos(), "%s expects 2 or 3 arguments, got %d", info.Name, len(e.Args))
 		}
 		return

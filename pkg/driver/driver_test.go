@@ -57,6 +57,15 @@ func TestBuildAndRun(t *testing.T) {
 				"i=0 v=10",
 				"i=1 v=11",
 				"i=2 v=12",
+				"Range(5): 5",
+				"single=0,1,2,3,4",
+				"contains0=true",
+				"contains4=true",
+				"contains5=false",
+				"contains_neg=false",
+				"Range(0): 0",
+				"Range(-3): 0",
+				"ticks=4",
 			},
 		},
 		{
@@ -1045,6 +1054,14 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/array_is_empty_arg.zn",
 			errMsg: "is_empty() takes no arguments, got 1",
+		},
+		{
+			file:   "errors/range_no_args.zn",
+			errMsg: "Range expects 1, 2, or 3 arguments, got 0",
+		},
+		{
+			file:   "errors/range_bad_arg.zn",
+			errMsg: "argument 1 to Range must be Int, got Str",
 		},
 		{
 			file:   "errors/counts_str_bad_arg.zn",

@@ -1,0 +1,4 @@
+fn main() {
+    let r = Range("5");
+    Println(Str(Len(r)));
+}

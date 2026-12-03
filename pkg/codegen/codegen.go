@@ -2665,14 +2665,20 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 		case "Range":
 			g.needsRangeObj = true
 			g.write("ZenthRange{Start: ")
-			g.genExpr(c.Args[0])
-			g.write(", End: ")
-			g.genExpr(c.Args[1])
-			g.write(", Step: ")
-			if len(c.Args) == 3 {
-				g.genExpr(c.Args[2])
+			if len(c.Args) == 1 {
+				g.write("0, End: ")
+				g.genExpr(c.Args[0])
+				g.write(", Step: 1")
 			} else {
-				g.write("1")
+				g.genExpr(c.Args[0])
+				g.write(", End: ")
+				g.genExpr(c.Args[1])
+				g.write(", Step: ")
+				if len(c.Args) == 3 {
+					g.genExpr(c.Args[2])
+				} else {
+					g.write("1")
+				}
 			}
 			g.write(", Inclusive: false}")
 			return

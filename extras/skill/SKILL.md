@@ -275,12 +275,12 @@ for i, ch in "hello" {
 }
 
 // for-range with count
-for step in Range(0, 100) {
+for step in Range(100) {
     Println(step);
 }
 
 // _ discard for unused loop variables
-for _ in Range(0, 10) {
+for _ in Range(10) {
     Println("tick");
 }
 for _, item in items {   // discard index
@@ -330,6 +330,7 @@ for var i = 0; i < 10; i++ {
 `Range()` and `Rangei()` return a **range object** — lightweight, iterable, with O(1) `.contains()` check:
 
 ```zenth
+let r0 = Range(10);       // shorthand for Range(0, 10): [0, 9]
 let r  = Range(0, 10);    // exclusive end: [0, 9]
 let ri = Rangei(0, 10);   // inclusive end: [0, 10]
 
@@ -914,6 +915,7 @@ Qualified types work in all type positions: function parameters, variable annota
 | Array `.mean()` | Arithmetic mean (returns `Float`) |
 | Array `.median()` | Median value (returns `Float`) |
 | Array `.stdev()` | Population standard deviation (returns `Float`) |
+| `Range(end)` | Exclusive range object from `0` to `end` (equivalent to `Range(0, end)`) |
 | `Range(start, end)` | Exclusive range object |
 | `Range(start, end, step)` | Exclusive range object with step |
 | `Rangei(start, end)` | Inclusive range object |

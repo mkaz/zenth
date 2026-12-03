@@ -104,9 +104,14 @@ for i, item in items {
 Using `Range()` and `Rangei()` for numeric iteration:
 
 ```zenth
-// Range(start, end) — exclusive end
-for i in Range(0, 5) {
+// Range(n) — shorthand for Range(0, n), exclusive end
+for i in Range(5) {
     Println(i);       // 0 1 2 3 4
+}
+
+// Range(start, end) — exclusive end
+for i in Range(1, 5) {
+    Println(i);       // 1 2 3 4
 }
 
 // Rangei(start, end) — inclusive end
@@ -159,7 +164,7 @@ Note: `.contains()` performs a bounds check only. For `Range(0, 10, 3)`, `.conta
 Use `_` to discard the loop variable when you only need the repetition:
 
 ```zenth
-for _ in Range(0, 10) {
+for _ in Range(10) {
     Println("tick");
 }
 ```
