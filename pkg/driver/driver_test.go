@@ -619,6 +619,27 @@ func TestBuildAndRun(t *testing.T) {
 			},
 		},
 		{
+			file: "hashmap_delete_length_empty.zn",
+			contains: []string{
+				"init_empty=true",
+				"init_len=0",
+				"filled_empty=false",
+				"filled_len=3",
+				"after_del_bob_exists=false",
+				"after_del_bob_len=2",
+				"after_del_missing_len=2",
+				"drained_empty=true",
+				"drained_len=0",
+				"tuple_has_origin=false",
+				"tuple_len=1",
+				"tuple_empty=true",
+				"obj_before=true",
+				"obj_after=false",
+				"obj_len=1",
+				"obj_empty=true",
+			},
+		},
+		{
 			file: "json_serialize.zn",
 			contains: []string{
 				`compact={"name":"Stark","breed":"Husky"}`,
@@ -891,6 +912,22 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/hashmap_sorted_keys_bad_param.zn",
 			errMsg: "sorted_keys() has no parameter named 'dir'",
+		},
+		{
+			file:   "errors/hashmap_delete_bad_type.zn",
+			errMsg: "delete() argument type Int does not match hashmap key type Str",
+		},
+		{
+			file:   "errors/hashmap_delete_no_arg.zn",
+			errMsg: "delete() takes exactly 1 argument, got 0",
+		},
+		{
+			file:   "errors/hashmap_length_arg.zn",
+			errMsg: "length() takes no arguments, got 1",
+		},
+		{
+			file:   "errors/hashmap_is_empty_arg.zn",
+			errMsg: "is_empty() takes no arguments, got 1",
 		},
 		{
 			file:   "errors/http_bad_option.zn",

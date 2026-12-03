@@ -1,0 +1,5 @@
+fn main() {
+    var scores = Hashmap(Str, Int);
+    scores["Alice"] = 10;
+    scores.delete(123);
+}

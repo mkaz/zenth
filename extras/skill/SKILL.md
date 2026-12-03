@@ -519,7 +519,8 @@ scores["Bob"] = 80;
 
 // Access
 Println(scores["Alice"]);
-Println(Len(scores));
+Println(scores.length());    // 2 (or Len(scores))
+Println(scores.is_empty());  // false
 
 // Default values (like Python's defaultdict)
 var counts = Hashmap(Str,Int, default=0);
@@ -550,7 +551,10 @@ let low = scores.sorted_keys(order="ASC");   // Array(Str) sorted by value ASC (
 if scores.exists("Alice") {                  // check key existence
     Println("found");
 }
-let s_json = scores.json();                        // '{"Alice":95,"Bob":80}' (Str, Int, or Enum keys)
+scores.delete("Bob");                        // remove key (no-op if missing)
+let n = scores.length();                     // number of entries (Int)
+let empty = scores.is_empty();               // true when length == 0 (Bool)
+let s_json = scores.json();                        // '{"Alice":95}' (Str, Int, or Enum keys)
 let s_pretty = scores.json(pretty=true, indent=4); // pretty-printed JSON (default indent=2)
 
 // Object keys (value-based lookup)
@@ -560,7 +564,9 @@ obj Point {
 }
 var grid = Hashmap(Point,Str);
 grid[Point(x=1, y=2)] = "#";
-Println(grid[Point(x=1, y=2)]);  // "#" (same-value lookup works)
+Println(grid[Point(x=1, y=2)]);       // "#" (same-value lookup works)
+Println(grid.exists(Point(x=1, y=2))); // true
+grid.delete(Point(x=1, y=2));
 
 // Tuple keys (composite keys for multi-dimensional lookups)
 var cells = Hashmap(Tuple(Int,Int),Str);
@@ -568,6 +574,7 @@ cells[Tuple(0, 0)] = "origin";
 cells[Tuple(1, 2)] = "point";
 Println(cells[Tuple(0, 0)]);        // "origin"
 Println(cells.exists(Tuple(1, 2))); // true
+cells.delete(Tuple(1, 2));
 ```
 
 ### Sets

@@ -1,0 +1,4 @@
+fn main() {
+    var scores = Hashmap(Str, Int);
+    Println(scores.is_empty(1));
+}

@@ -25,12 +25,20 @@ let aliceScore = scores["Alice"];
 Println(aliceScore);
 ```
 
-## Hashmap Length
+## Hashmap Length and Emptiness
 
-Use `Len()` to get the number of key-value pairs in the hashmap:
+Use `.length()` (or `Len()`) to get the number of key-value pairs in the hashmap, and `.is_empty()` to check whether it has no entries:
 
 ```zenth
-Println(Len(scores));
+var scores = Hashmap(Str, Int);
+Println(scores.is_empty());  // true
+Println(scores.length());    // 0
+
+scores["Alice"] = 100;
+scores["Bob"] = 95;
+Println(scores.is_empty());  // false
+Println(scores.length());    // 2
+Println(Len(scores));        // 2
 ```
 
 ## Default Values
@@ -95,6 +103,63 @@ if scores.exists("Alice") {
 if !scores.exists("Bob") {
     Println("Bob not found");
 }
+```
+
+### delete()
+
+Use `.delete(key)` to remove a key-value pair from the hashmap. Deleting a key that is not present is a safe no-op:
+
+```zenth
+var scores = Hashmap(Str, Int);
+scores["Alice"] = 95;
+scores["Bob"] = 80;
+
+scores.delete("Bob");
+Println(scores.exists("Bob"));  // false
+Println(scores.length());       // 1
+
+// Deleting a missing key does nothing
+scores.delete("Charlie");
+Println(scores.length());       // 1
+```
+
+`.delete(key)` works with any hashmap key type, including objects (value-based) and tuples:
+
+```zenth
+var grid = Hashmap(Tuple(Int, Int), Str);
+grid[Tuple(0, 0)] = "origin";
+grid.delete(Tuple(0, 0));
+Println(grid.is_empty());  // true
+```
+
+Combined with `.is_empty()`, you can drain a hashmap in a loop:
+
+```zenth
+var counts = Hashmap(Str, Int);
+counts["r"] = 2;
+counts["g"] = 1;
+
+for !counts.is_empty() {
+    let key = counts.keys()[0];
+    counts[key] -= 1;
+    if counts[key] == 0 {
+        counts.delete(key);
+    }
+}
+```
+
+### length() and is_empty()
+
+Use `.length()` to return the number of entries as an `Int`, and `.is_empty()` to return `true` when the hashmap contains no entries:
+
+```zenth
+var m = Hashmap(Str, Int);
+Println(m.length());    // 0
+Println(m.is_empty());  // true
+
+m["a"] = 1;
+Println(m.length());    // 1
+Println(m.is_empty());  // false
 ```
 
 ### keys() and values()

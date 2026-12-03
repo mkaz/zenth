@@ -1,0 +1,56 @@
+// Test hashmap .delete(key), .length(), and .is_empty() methods
+
+obj Point {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    var scores = Hashmap(Str, Int);
+    Println("init_empty=" + Str(scores.is_empty()));
+    Println("init_len=" + Str(scores.length()));
+
+    scores["Alice"] = 95;
+    scores["Bob"] = 80;
+    scores["Charlie"] = 70;
+    Println("filled_empty=" + Str(scores.is_empty()));
+    Println("filled_len=" + Str(scores.length()));
+
+    // Delete an existing key
+    scores.delete("Bob");
+    Println("after_del_bob_exists=" + Str(scores.exists("Bob")));
+    Println("after_del_bob_len=" + Str(scores.length()));
+
+    // Delete a missing key (no-op)
+    scores.delete("Nobody");
+    Println("after_del_missing_len=" + Str(scores.length()));
+
+    // Drain using !is_empty()
+    for !scores.is_empty() {
+        let ks = scores.keys();
+        scores.delete(ks[0]);
+    }
+    Println("drained_empty=" + Str(scores.is_empty()));
+    Println("drained_len=" + Str(scores.length()));
+
+    // Tuple keys
+    var grid = Hashmap(Tuple(Int, Int), Str);
+    grid[Tuple(0, 0)] = "origin";
+    grid[Tuple(1, 2)] = "target";
+    grid.delete(Tuple(0, 0));
+    Println("tuple_has_origin=" + Str(grid.exists(Tuple(0, 0))));
+    Println("tuple_len=" + Str(grid.length()));
+    grid.delete(Tuple(1, 2));
+    Println("tuple_empty=" + Str(grid.is_empty()));
+
+    // Object keys (value-based)
+    var pts = Hashmap(Point, Str);
+    pts[Point(x=1, y=2)] = "A";
+    pts[Point(x=3, y=4)] = "B";
+    Println("obj_before=" + Str(pts.exists(Point(x=1, y=2))));
+    pts.delete(Point(x=1, y=2));
+    Println("obj_after=" + Str(pts.exists(Point(x=1, y=2))));
+    Println("obj_len=" + Str(pts.length()));
+    pts.delete(Point(x=3, y=4));
+    Println("obj_empty=" + Str(pts.is_empty()));
+}

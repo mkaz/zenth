@@ -2928,21 +2928,47 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write(")")
 				return
 			case "exists":
-				if c.HashmapTupleStruct != "" {
-					g.needsHashmapExists = true
-					g.writef("zenth_hashmap_exists(")
-					g.genExpr(field.Object)
-					g.writef(", zenth_to_%s(", c.HashmapTupleStruct)
+				g.needsHashmapExists = true
+				g.write("zenth_hashmap_exists(")
+				g.genExpr(field.Object)
+				g.write(", ")
+				if c.HashmapObjKey {
+					g.write("*")
 					g.genExpr(c.Args[0])
-					g.write("))")
-				} else {
-					g.needsHashmapExists = true
-					g.write("zenth_hashmap_exists(")
-					g.genExpr(field.Object)
-					g.write(", ")
+				} else if c.HashmapTupleStruct != "" {
+					g.writef("zenth_to_%s(", c.HashmapTupleStruct)
 					g.genExpr(c.Args[0])
 					g.write(")")
+				} else {
+					g.genExpr(c.Args[0])
 				}
+				g.write(")")
+				return
+			case "delete":
+				g.write("delete(")
+				g.genExpr(field.Object)
+				g.write(", ")
+				if c.HashmapObjKey {
+					g.write("*")
+					g.genExpr(c.Args[0])
+				} else if c.HashmapTupleStruct != "" {
+					g.writef("zenth_to_%s(", c.HashmapTupleStruct)
+					g.genExpr(c.Args[0])
+					g.write(")")
+				} else {
+					g.genExpr(c.Args[0])
+				}
+				g.write(")")
+				return
+			case "length":
+				g.write("len(")
+				g.genExpr(field.Object)
+				g.write(")")
+				return
+			case "is_empty":
+				g.write("(len(")
+				g.genExpr(field.Object)
+				g.write(") == 0)")
 				return
 			case "sorted_keys":
 				desc := sortedDescArg(c.Args, true)

@@ -2197,7 +2197,10 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 
 		// Check for built-in hashmap methods
 		if hmType, ok := objType.(*HashmapType); ok {
-			// Propagate tuple key info for codegen
+			// Propagate obj/tuple key info for codegen
+			if _, ok := hmType.Key.(*ObjType); ok {
+				e.HashmapObjKey = true
+			}
 			if tt, ok := hmType.Key.(*TupleType); ok {
 				e.HashmapTupleStruct = tupleStructName(tt)
 				e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
@@ -2226,6 +2229,30 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 					}
 				}
 				e.HashmapMethod = "exists"
+				return TypeBool
+			case "delete":
+				if len(e.Args) != 1 {
+					c.errorf(e.Pos(), "delete() takes exactly 1 argument, got %d", len(e.Args))
+				}
+				if len(e.Args) == 1 {
+					argType := c.checkNode(e.Args[0])
+					if !hmType.Key.Equals(argType) {
+						c.errorf(e.Args[0].Pos(), "delete() argument type %s does not match hashmap key type %s", argType, hmType.Key)
+					}
+				}
+				e.HashmapMethod = "delete"
+				return TypeVoid
+			case "length":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "length() takes no arguments, got %d", len(e.Args))
+				}
+				e.HashmapMethod = "length"
+				return TypeInt
+			case "is_empty":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "is_empty() takes no arguments, got %d", len(e.Args))
+				}
+				e.HashmapMethod = "is_empty"
 				return TypeBool
 			case "sorted_keys":
 				c.checkSortedOrderArgs(e, "sorted_keys")
