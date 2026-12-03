@@ -285,6 +285,32 @@ Println(parts.join("-"));      // "2026-03-15"
 
 Only works on `Array(Str)`. Calling `.join()` on a non-string array is a compile-time error.
 
+## Counts
+
+Use `.counts()` to count occurrences of each element in an array, returning a `Hashmap(T, Int)`:
+
+```zenth
+let words = ["apple", "banana", "apple", "cherry", "apple"];
+let freq = words.counts();
+Println(freq["apple"]);       // 3
+Println(freq["banana"]);      // 1
+Println(freq.sorted_keys());  // ["apple", "banana", "cherry"]
+
+let nums = [1, 2, 2, 3, 3, 3];
+let num_counts = nums.counts();
+Println(num_counts[3]);       // 3
+```
+
+`.counts()` works with any comparable element type (built-in primitives, enums, tuples of comparable types, and objects using value-based equality):
+
+```zenth
+let pts = [Tuple(1, 2), Tuple(1, 2), Tuple(3, 4)];
+let tc = pts.counts();
+Println(tc[Tuple(1, 2)]);     // 2
+```
+
+Calling `.counts()` on an array of non-comparable elements (such as `Array(Array(Int))`) or an untyped empty array (`[]`) is a compile-time error.
+
 ## Enumerate
 
 Use `.enumerate()` to pair each element with its index, returning an `Array(Tuple(Int, T))`:

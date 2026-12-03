@@ -56,6 +56,11 @@ type Generator struct {
 	needsHashmapSortedKeys        bool
 	needsHashmapSortedKeysOrdered bool
 	needsSetExists                bool
+	needsStrCounts                bool
+	needsSliceCounts              bool
+	needsSlicePtrCounts           bool
+	needsSetCounts                bool
+	needsSetPtrCounts             bool
 	needsSliceMax                 bool
 	needsSliceMin                 bool
 	needsSliceSum                 bool
@@ -829,6 +834,46 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("func zenth_set_exists[T comparable](s map[T]struct{}, elem T) bool {")
 		g.writeln("\t_, ok := s[elem]")
 		g.writeln("\treturn ok")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsStrCounts {
+		g.writeln("func zenth_str_counts(s string) map[string]int {")
+		g.writeln("\tm := make(map[string]int)")
+		g.writeln("\tfor _, r := range s { m[string(r)]++ }")
+		g.writeln("\treturn m")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsSliceCounts {
+		g.writeln("func zenth_slice_counts[T comparable](s []T) map[T]int {")
+		g.writeln("\tm := make(map[T]int)")
+		g.writeln("\tfor _, v := range s { m[v]++ }")
+		g.writeln("\treturn m")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsSlicePtrCounts {
+		g.writeln("func zenth_slice_ptr_counts[T comparable](s []*T) map[T]int {")
+		g.writeln("\tm := make(map[T]int)")
+		g.writeln("\tfor _, v := range s { m[*v]++ }")
+		g.writeln("\treturn m")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsSetCounts {
+		g.writeln("func zenth_set_counts[T comparable](s map[T]struct{}) map[T]int {")
+		g.writeln("\tm := make(map[T]int, len(s))")
+		g.writeln("\tfor k := range s { m[k] = 1 }")
+		g.writeln("\treturn m")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsSetPtrCounts {
+		g.writeln("func zenth_set_ptr_counts[T comparable](s map[*T]struct{}) map[T]int {")
+		g.writeln("\tm := make(map[T]int, len(s))")
+		g.writeln("\tfor k := range s { m[*k]++ }")
+		g.writeln("\treturn m")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -3058,6 +3103,19 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(field.Object)
 				g.write(")")
 				return
+			case "counts":
+				if c.HashmapObjKey {
+					g.needsSetPtrCounts = true
+					g.write("zenth_set_ptr_counts(")
+					g.genExpr(field.Object)
+					g.write(")")
+				} else {
+					g.needsSetCounts = true
+					g.write("zenth_set_counts(")
+					g.genExpr(field.Object)
+					g.write(")")
+				}
+				return
 			}
 		}
 	}
@@ -3469,6 +3527,26 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(c.Args[0])
 				g.write(")")
 				return
+			case "counts":
+				if c.HashmapObjKey {
+					g.needsSlicePtrCounts = true
+					g.write("zenth_slice_ptr_counts(")
+					g.genExpr(field.Object)
+					g.write(")")
+				} else if c.HashmapTupleStruct != "" {
+					g.tupleStructs[c.HashmapTupleStruct] = c.HashmapTupleFieldTypes
+					tc := g.tempCounter
+					g.tempCounter++
+					g.writef("func() map[%s]int { _m%d := make(map[%s]int); for _, _item%d := range ", c.HashmapTupleStruct, tc, c.HashmapTupleStruct, tc)
+					g.genExpr(field.Object)
+					g.writef(" { _m%d[zenth_to_%s(_item%d)]++ }; return _m%d }()", tc, c.HashmapTupleStruct, tc, tc)
+				} else {
+					g.needsSliceCounts = true
+					g.write("zenth_slice_counts(")
+					g.genExpr(field.Object)
+					g.write(")")
+				}
+				return
 			}
 		}
 	}
@@ -3556,6 +3634,12 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(field.Object)
 				g.write(", ")
 				g.genExpr(c.Args[0])
+				g.write(")")
+				return
+			case "counts":
+				g.needsStrCounts = true
+				g.write("zenth_str_counts(")
+				g.genExpr(field.Object)
 				g.write(")")
 				return
 			case "replace":

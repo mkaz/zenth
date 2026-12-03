@@ -201,6 +201,7 @@ The first newline after opening `"""` and the last newline before closing `"""` 
 "..hi..".strip(".")          // "hi"
 "banana".find("na")          // 2 (index)
 "banana".count("na")         // 2
+"aaabbc".counts()            // Hashmap(Str, Int): {"a": 3, "b": 2, "c": 1}
 "a-b-a".replace("a", "x")   // "x-b-x"
 "a-b-a".replace("a", "x", 1) // "x-b-a" (limit replacements)
 "a,b,c".split(",")           // ["a", "b", "c"]
@@ -433,6 +434,10 @@ let words = ["hello", "world"];
 Println(words.join(" "));       // "hello world"
 Println(["a", "b"].join(","));  // "a,b"
 
+// Counts — frequency map returning Hashmap(T, Int) (comparable element types)
+let freq = ["a", "b", "a"].counts();   // Hashmap(Str, Int): {"a": 2, "b": 1}
+let top = freq.sorted_keys();          // ["a", "b"]
+
 // Enumerate — pair each element with its index
 let fruits = ["apple", "banana", "cherry"];
 let indexed = fruits.enumerate();  // Array(Tuple(Int, Str))
@@ -588,6 +593,7 @@ visited.exists("start");   // true
 visited.remove("middle");
 Println(Len(visited));       // 1
 Println(visited.length());   // 1
+let set_freq = visited.counts();  // Hashmap(Str, Int) with count 1 per item
 
 // Integer set
 var nums = Set(Int);

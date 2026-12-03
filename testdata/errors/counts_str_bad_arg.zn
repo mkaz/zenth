@@ -1,0 +1,4 @@
+fn main() {
+    let c = "abc".counts("a");
+    Println(c.length());
+}

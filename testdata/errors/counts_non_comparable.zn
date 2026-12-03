@@ -1,0 +1,5 @@
+fn main() {
+    let nested = [[1], [2]];
+    let c = nested.counts();
+    Println(c.length());
+}

@@ -438,7 +438,7 @@ type CallExpr struct {
 	SetCtor                bool     // set by checker for set(T) constructor
 	SetFromArray           bool     // set by checker for Set(arrayExpr) conversion
 	SetElemGoType          string   // concrete Go element type for set constructor
-	SetMethod              string   // set by checker: "add", "exists", "remove" for set methods
+	SetMethod              string   // set by checker: "add", "exists", "remove", "length", or "counts" for set methods
 	SetTupleStruct         string   // set by checker: struct name for set(tuple(...)) operations
 	SetTupleFieldTypes     []string // set by checker: Go types of tuple fields for set(tuple) conversion
 	ResolvedFunc           string   // set by checker: function key ("name" or "Type.method")

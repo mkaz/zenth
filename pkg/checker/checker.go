@@ -1776,6 +1776,26 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SliceMethod = true
 				return TypeStr
+			case "counts":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "counts() takes no arguments, got %d", len(e.Args))
+				}
+				if sliceType.Elem.Equals(TypeVoid) {
+					c.errorf(e.Pos(), "counts() cannot be called on untyped empty array")
+					return &HashmapType{Key: TypeVoid, Value: TypeInt}
+				}
+				if !isHashmapKeyType(sliceType.Elem) {
+					c.errorf(e.Pos(), "counts() requires an array with comparable element type, got %s", objType)
+					return &HashmapType{Key: sliceType.Elem, Value: TypeInt}
+				}
+				if _, ok := sliceType.Elem.(*ObjType); ok {
+					e.HashmapObjKey = true
+				} else if tt, ok := sliceType.Elem.(*TupleType); ok {
+					e.HashmapTupleStruct = tupleStructName(tt)
+					e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
+				}
+				e.SliceMethod = true
+				return &HashmapType{Key: sliceType.Elem, Value: TypeInt}
 			case "json":
 				return c.checkJsonMethod(e)
 			}
@@ -2142,6 +2162,12 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				c.checkSortedArgs(e)
 				e.StringMethod = "sorted"
 				return TypeStr
+			case "counts":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "counts() takes no arguments, got %d", len(e.Args))
+				}
+				e.StringMethod = "counts"
+				return &HashmapType{Key: TypeStr, Value: TypeInt}
 			case "json":
 				if len(e.Args) == 0 {
 					e.StringMethod = "json"
@@ -2326,6 +2352,16 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SetMethod = "length"
 				return TypeInt
+			case "counts":
+				if len(e.Args) != 0 {
+					c.errorf(e.Pos(), "counts() takes no arguments, got %d", len(e.Args))
+				}
+				if _, ok := setType.Elem.(*ObjType); ok {
+					e.HashmapObjKey = true
+				}
+				e.SetMethod = "counts"
+				annotateTupleStruct()
+				return &HashmapType{Key: setType.Elem, Value: TypeInt}
 			}
 		}
 
@@ -3423,7 +3459,7 @@ func (c *Checker) resolveTypeRefArg(arg ast.Node) ZType {
 
 func isHashmapKeyType(t ZType) bool {
 	switch ty := t.(type) {
-	case *BuiltinType, *ObjType:
+	case *BuiltinType, *ObjType, *EnumType:
 		return true
 	case *TupleType:
 		return isComparableType(ty)
@@ -3720,8 +3756,8 @@ func (c *Checker) checkAssertEqCall(e *ast.CallExpr) ZType {
 // isComparableType checks if a Zenth type maps to a comparable Go type (usable as map key).
 func isComparableType(t ZType) bool {
 	switch ty := t.(type) {
-	case *BuiltinType:
-		return true // all builtin types are comparable in Go
+	case *BuiltinType, *EnumType:
+		return true // all builtin and enum types are comparable in Go
 	case *ObjType:
 		return true // obj types are structs, comparable if all fields are comparable
 	case *TupleType:

@@ -243,6 +243,18 @@ Println("banana".find("na"));       // 2
 Println("banana".count("na"));      // 2
 ```
 
+Use `.counts()` to count occurrences of every character in a string, returning a `Hashmap(Str, Int)`:
+
+```zenth
+let freq = "aaabbc".counts();
+Println(freq["a"]);           // 3
+Println(freq["b"]);           // 2
+Println(freq["c"]);           // 1
+Println(freq.sorted_keys());  // ["a", "b", "c"]
+```
+
+Characters are counted by Unicode rune, and calling `.counts()` on an empty string returns an empty `Hashmap(Str, Int)`.
+
 Use `.replace(old, new)` to replace all matches, or `.replace(old, new, n)` to limit replacements:
 
 ```zenth

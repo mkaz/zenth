@@ -1,0 +1,74 @@
+// Test .counts() on Str, Array(T), and Set(T)
+
+obj Point {
+    x: Int;
+    y: Int;
+}
+
+enum Color {
+    Red;
+    Green;
+    Blue;
+}
+
+fn main() {
+    // String counts
+    let sc = "aaabbc".counts();
+    Println("str_json=" + sc.json());
+    Println("str_a=" + Str(sc["a"]));
+    Println("str_b=" + Str(sc["b"]));
+    Println("str_c=" + Str(sc["c"]));
+    Println("str_len=" + Str(sc.length()));
+    Println("str_top=" + sc.sorted_keys().join(","));
+
+    // Empty string
+    let empty_sc = "".counts();
+    Println("empty_str=" + Str(empty_sc.is_empty()));
+
+    // Unicode string (rune-based)
+    let uni = "caféé".counts();
+    Println("uni_e=" + Str(uni["é"]));
+
+    // Chaining and mutation on returned hashmap
+    var mut_c = "aba".counts();
+    mut_c["a"] -= 1;
+    mut_c.delete("b");
+    Println("mut_json=" + mut_c.json());
+
+    // Array(Int) counts
+    let ic = [1, 2, 2, 3, 3, 3].counts();
+    Println("int_json=" + ic.json());
+
+    // Array(Str) counts
+    let words = ["apple", "banana", "apple", "cherry", "apple"].counts();
+    Println("words_json=" + words.json());
+    Println("words_top=" + words.sorted_keys()[0]);
+
+    // Typed empty array
+    let empty_arr: Array(Int) = [];
+    Println("empty_arr=" + Str(empty_arr.counts().is_empty()));
+
+    // Array(Tuple) counts
+    let tc = [Tuple(1, 2), Tuple(1, 2), Tuple(3, 4)].counts();
+    Println("tuple_12=" + Str(tc[Tuple(1, 2)]));
+    Println("tuple_34=" + Str(tc[Tuple(3, 4)]));
+    Println("tuple_len=" + Str(tc.length()));
+
+    // Array(Obj) counts (value-based keying)
+    let pc = [Point(x=1, y=2), Point(x=1, y=2), Point(x=3, y=4)].counts();
+    Println("obj_12=" + Str(pc[Point(x=1, y=2)]));
+    Println("obj_34=" + Str(pc[Point(x=3, y=4)]));
+    Println("obj_len=" + Str(pc.length()));
+
+    // Array(Enum) counts
+    let ec = [Color.Red, Color.Blue, Color.Red].counts();
+    Println("enum_red=" + Str(ec[Color.Red]));
+    Println("enum_blue=" + Str(ec[Color.Blue]));
+
+    // Set counts
+    var s = Set(Str);
+    s.add("x");
+    s.add("y");
+    let set_c = s.counts();
+    Println("set_json=" + set_c.json());
+}

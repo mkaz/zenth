@@ -640,6 +640,33 @@ func TestBuildAndRun(t *testing.T) {
 			},
 		},
 		{
+			file: "counts.zn",
+			contains: []string{
+				`str_json={"a":3,"b":2,"c":1}`,
+				"str_a=3",
+				"str_b=2",
+				"str_c=1",
+				"str_len=3",
+				"str_top=a,b,c",
+				"empty_str=true",
+				"uni_e=2",
+				`mut_json={"a":1}`,
+				`int_json={"1":1,"2":2,"3":3}`,
+				`words_json={"apple":3,"banana":1,"cherry":1}`,
+				"words_top=apple",
+				"empty_arr=true",
+				"tuple_12=2",
+				"tuple_34=1",
+				"tuple_len=2",
+				"obj_12=2",
+				"obj_34=1",
+				"obj_len=2",
+				"enum_red=2",
+				"enum_blue=1",
+				`set_json={"x":1,"y":1}`,
+			},
+		},
+		{
 			file: "json_serialize.zn",
 			contains: []string{
 				`compact={"name":"Stark","breed":"Husky"}`,
@@ -930,6 +957,22 @@ func TestCompileErrors(t *testing.T) {
 			errMsg: "is_empty() takes no arguments, got 1",
 		},
 		{
+			file:   "errors/counts_str_bad_arg.zn",
+			errMsg: "counts() takes no arguments, got 1",
+		},
+		{
+			file:   "errors/counts_array_bad_arg.zn",
+			errMsg: "counts() takes no arguments, got 1",
+		},
+		{
+			file:   "errors/counts_untyped_empty.zn",
+			errMsg: "counts() cannot be called on untyped empty array",
+		},
+		{
+			file:   "errors/counts_non_comparable.zn",
+			errMsg: "counts() requires an array with comparable element type",
+		},
+		{
 			file:   "errors/http_bad_option.zn",
 			errMsg: "unknown option 'invalid_opt'",
 		},
@@ -984,6 +1027,10 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/enum_bad_variant.zn",
 			errMsg: "has no variant",
+		},
+		{
+			file:   "errors/enum_comma_separator.zn",
+			errMsg: "expected ;, got ,",
 		},
 		{
 			file:   "errors/reduce_not_closure.zn",

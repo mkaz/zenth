@@ -1153,6 +1153,7 @@ func (p *Parser) parseObjDecl() *ast.ObjDecl {
 	decl.Name = p.expect(token.Ident).Literal
 	p.expect(token.LBrace)
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
+		startPos := p.pos
 		if p.peek() == token.Fn {
 			// Method inside struct
 			method := p.parseFnDecl()
@@ -1171,6 +1172,9 @@ func (p *Parser) parseObjDecl() *ast.ObjDecl {
 			p.expect(token.Semicolon)
 			decl.Fields = append(decl.Fields, ast.Field{Name: name, Type: typ, Default: def})
 		}
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 	p.expect(token.RBrace)
 	return decl
@@ -1182,7 +1186,13 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 	decl.Name = p.expect(token.Ident).Literal
 	p.expect(token.LBrace)
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
-		name := p.expect(token.Ident).Literal
+		startPos := p.pos
+		if p.peek() != token.Ident {
+			p.errorf(p.cur().Pos, "expected enum variant name, got %s", p.cur().Type)
+			p.advance()
+			continue
+		}
+		name := p.advance().Literal
 		variant := ast.EnumVariant{Name: name}
 		if p.peek() == token.Assign {
 			p.advance()
@@ -1195,8 +1205,18 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 				variant.StrValue = &ast.StringLitExpr{TokenPos: valTok.Pos, Value: valTok.Literal}
 			}
 		}
-		p.expect(token.Semicolon)
+		if p.peek() == token.Semicolon {
+			p.advance()
+		} else {
+			p.errorf(p.cur().Pos, "expected ;, got %s", p.cur().Type)
+			if p.peek() == token.Comma {
+				p.advance()
+			}
+		}
 		decl.Variants = append(decl.Variants, variant)
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 	p.expect(token.RBrace)
 	return decl
@@ -1208,6 +1228,7 @@ func (p *Parser) parseInterfaceDecl() *ast.InterfaceDecl {
 	decl.Name = p.expect(token.Ident).Literal
 	p.expect(token.LBrace)
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
+		startPos := p.pos
 		p.expect(token.Fn)
 		name := p.expect(token.Ident).Literal
 		p.expect(token.LParen)
@@ -1220,6 +1241,9 @@ func (p *Parser) parseInterfaceDecl() *ast.InterfaceDecl {
 		}
 		p.expect(token.Semicolon)
 		decl.Methods = append(decl.Methods, ast.MethodSig{Name: name, Params: params, ReturnType: retType})
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 	p.expect(token.RBrace)
 	return decl

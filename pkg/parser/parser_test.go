@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mkaz/zenth/pkg/ast"
@@ -219,6 +220,37 @@ func TestEnumDecl(t *testing.T) {
 	}
 	if e.Variants[0].Name != "Red" {
 		t.Errorf("expected first variant 'Red', got %q", e.Variants[0].Name)
+	}
+}
+
+func TestEnumDeclCommaReturnsError(t *testing.T) {
+	src := `enum Color {
+		Red,
+		Green,
+		Blue,
+	}`
+	tokens, err := lexer.New("test.zn", src).Tokenize()
+	if err != nil {
+		t.Fatalf("lex error: %v", err)
+	}
+	_, err = New(tokens).Parse()
+	if err == nil {
+		t.Fatal("expected parse error for comma-separated enum variants, got nil")
+	}
+	if !strings.Contains(err.Error(), "expected ;, got ,") {
+		t.Errorf("expected error mentioning 'expected ;, got ,', got: %v", err)
+	}
+}
+
+func TestEnumDeclUnexpectedTokenDoesNotHang(t *testing.T) {
+	src := `enum Bad { 123 }`
+	tokens, err := lexer.New("test.zn", src).Tokenize()
+	if err != nil {
+		t.Fatalf("lex error: %v", err)
+	}
+	_, err = New(tokens).Parse()
+	if err == nil {
+		t.Fatal("expected parse error for invalid enum token, got nil")
 	}
 }
 

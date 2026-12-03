@@ -38,10 +38,11 @@ nums.remove(1);
 Println(Len(nums));       // 1
 ```
 
-Sets also expose `.length()` when you prefer method syntax:
+Sets also expose `.length()` when you prefer method syntax, and `.counts()` to convert a set into a `Hashmap(T, Int)` with count `1` for each element:
 
 ```zenth
 Println(nums.length());
+let freq = nums.counts();
 ```
 
 ## Iteration
