@@ -1,0 +1,36 @@
+// Test using `from` as a parameter, variable, field, and method name
+
+obj Edge {
+    from: Str;
+    to: Str;
+}
+
+fn get_dist(from: Int, to: Int) -> Int {
+    let d = to - from;
+    return if d > 0 { d } else { d + 6 };
+}
+
+fn main() {
+    // Parameter and local variable named `from`
+    let from = 2;
+    let to = 5;
+    Println("dist1=" + Str(get_dist(from, to)));
+    Println("dist2=" + Str(get_dist(5, 2)));
+
+    // Mutable variable named `from`
+    var step = 0;
+    step = get_dist(from, from);
+    Println("same=" + Str(step));
+
+    // Object field and named argument `from`
+    let e = Edge(from="r", to="o");
+    Println("edge=" + e.from + "->" + e.to);
+
+    // Named tuple field `from`
+    let span = Tuple(from=10, to=25);
+    Println("span=" + Str(span.from) + ".." + Str(span.to));
+
+    // Date.from() continues to work seamlessly
+    let d = Date.from("2026-12-02");
+    Println("date=" + d.format("%Y-%m-%d"));
+}

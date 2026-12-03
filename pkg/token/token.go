@@ -74,7 +74,6 @@ const (
 	Interface
 	Import
 	ImportGo
-	From
 	As
 	Nil
 	True
@@ -144,7 +143,6 @@ var typeNames = map[Type]string{
 	Interface:  "interface",
 	Import:     "import",
 	ImportGo:   "import_go",
-	From:       "from",
 	As:         "as",
 	Nil:        "nil",
 	True:       "true",
@@ -184,7 +182,6 @@ var keywords = map[string]Type{
 	"interface": Interface,
 	"import":    Import,
 	"import_go": ImportGo,
-	"from":      From,
 	"as":        As,
 	"nil":       Nil,
 	"true":      True,

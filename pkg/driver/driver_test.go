@@ -667,6 +667,17 @@ func TestBuildAndRun(t *testing.T) {
 			},
 		},
 		{
+			file: "from_ident.zn",
+			contains: []string{
+				"dist1=3",
+				"dist2=3",
+				"same=6",
+				"edge=r->o",
+				"span=10..25",
+				"date=2026-12-02",
+			},
+		},
+		{
 			file: "json_serialize.zn",
 			contains: []string{
 				`compact={"name":"Stark","breed":"Husky"}`,

@@ -47,7 +47,6 @@ keywords:
 - beginString: enum
 - beginString: fn
 - beginString: for
-- beginString: from
 - beginString: if
 - beginString: import
 - beginString: in

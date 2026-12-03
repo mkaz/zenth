@@ -281,6 +281,28 @@ func TestImportDeclWithAlias(t *testing.T) {
 	}
 }
 
+func TestFromAsIdentifier(t *testing.T) {
+	src := `fn get_dist(from: Int, to: Int) -> Int {
+		let d = to - from;
+		return d;
+	}
+	fn main() {
+		let from = 1;
+		Println(get_dist(from, 5));
+	}`
+	prog := parse(t, src)
+	if len(prog.Stmts) != 2 {
+		t.Fatalf("expected 2 top-level statements, got %d", len(prog.Stmts))
+	}
+	fn, ok := prog.Stmts[0].(*ast.FnDecl)
+	if !ok {
+		t.Fatalf("expected FnDecl, got %T", prog.Stmts[0])
+	}
+	if len(fn.Params) != 2 || fn.Params[0].Name != "from" || fn.Params[1].Name != "to" {
+		t.Errorf("expected params (from, to), got %+v", fn.Params)
+	}
+}
+
 // ---------- Control Flow ----------
 
 func TestIfStmt(t *testing.T) {

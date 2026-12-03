@@ -146,3 +146,11 @@ let Count = 1;       // error
 var Total = 0;       // error
 const MaxSize = 10;  // error
 ```
+
+Identifiers like `from` are not globally reserved keywords and can be used freely as variable, parameter, and field names:
+
+```zenth
+fn distance(from: Int, to: Int) -> Int {
+    return to - from;
+}
+```

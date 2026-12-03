@@ -61,7 +61,6 @@ func TestTypeString_Known(t *testing.T) {
 		{Enum, "enum"},
 		{Interface, "interface"},
 		{Import, "import"},
-		{From, "from"},
 		{As, "as"},
 		{Nil, "nil"},
 		{True, "true"},
@@ -112,7 +111,6 @@ func TestLookupIdent_Keywords(t *testing.T) {
 		{"enum", Enum},
 		{"interface", Interface},
 		{"import", Import},
-		{"from", From},
 		{"as", As},
 		{"nil", Nil},
 		{"true", True},
@@ -133,6 +131,7 @@ func TestLookupIdent_Keywords(t *testing.T) {
 func TestLookupIdent_NonKeywords(t *testing.T) {
 	nonKeywords := []string{
 		"foo", "bar", "myVar", "x", "hello_world",
+		"from",                // not a reserved keyword
 		"Fn", "LET", "Return", // case-sensitive: not keywords
 		"fnn", "iff", "forr", // near-misses
 		"", // empty string
@@ -212,7 +211,7 @@ func TestTokenTypeConstants_Unique(t *testing.T) {
 		{Return, "Return"}, {If, "If"}, {Else, "Else"}, {For, "For"},
 		{Loop, "Loop"}, {In, "In"}, {Match, "Match"}, {Obj, "Obj"},
 		{Enum, "Enum"}, {Interface, "Interface"}, {Import, "Import"},
-		{From, "From"}, {As, "As"}, {Nil, "Nil"}, {True, "True"}, {False, "False"},
+		{As, "As"}, {Nil, "Nil"}, {True, "True"}, {False, "False"},
 		{Break, "Break"}, {Continue, "Continue"}, {TypeKw, "TypeKw"},
 		{PlusAssign, "PlusAssign"}, {MinusAssign, "MinusAssign"},
 		{StarAssign, "StarAssign"}, {SlashAssign, "SlashAssign"},
