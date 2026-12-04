@@ -1,0 +1,3 @@
+fn main() {
+    Assert(true, 123);
+}

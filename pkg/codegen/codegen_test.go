@@ -698,3 +698,134 @@ func TestArrayAndRangeAnyAllFindCodegen(t *testing.T) {
 		assertNotContains(t, out, "func (r ZenthRange) All(f func(int) bool) bool")
 	})
 }
+
+func generateTestMode(t *testing.T, src string, testNames []string) string {
+	t.Helper()
+	l := lexer.New("test.zn", src)
+	tokens, err := l.Tokenize()
+	if err != nil {
+		t.Fatalf("lex error: %v", err)
+	}
+	p := parser.New(tokens)
+	prog, err := p.Parse()
+	if err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	ch := checker.New()
+	if err := ch.Check(prog); err != nil {
+		t.Fatalf("check error: %v", err)
+	}
+	gen := New()
+	gen.TestMode = true
+	gen.TestFunctions = testNames
+	return gen.Generate(prog)
+}
+
+func TestInlineTestFunctionsCodegen(t *testing.T) {
+	t.Run("normal build omits test_* functions and test-only imports and helpers", func(t *testing.T) {
+		src := `
+			import "math";
+			fn add(a: Int, b: Int) -> Int { return a + b; }
+			fn main() { Println(Str(add(1, 2))); }
+			fn test_add() {
+				AssertEq(add(2, 3), 5);
+				let _ = math.sqrt(4.0);
+			}
+		`
+		out := generate(t, src)
+		assertContains(t, out, "func add(")
+		assertContains(t, out, "func main()")
+		assertNotContains(t, out, "func test_add")
+		assertNotContains(t, out, "zenth_assert_eq")
+		assertNotContains(t, out, `"math"`)
+	})
+
+	t.Run("normal build keeps imports still used outside test_*", func(t *testing.T) {
+		src := `
+			import "math";
+			fn main() { let _ = math.sqrt(9.0); }
+			fn test_sqrt() { let _ = math.sqrt(4.0); Assert(true); }
+		`
+		out := generate(t, src)
+		assertContains(t, out, `"math"`)
+		assertNotContains(t, out, "func test_sqrt")
+	})
+
+	t.Run("normal build keeps obj methods starting with test_", func(t *testing.T) {
+		src := `
+			obj Checker {
+				ok: Bool;
+				fn test_valid() -> Bool { return self.ok; }
+			}
+			fn main() {
+				let c = Checker(ok=true);
+				Println(Str(c.test_valid()));
+			}
+		`
+		out := generate(t, src)
+		assertContains(t, out, "Test_valid()")
+	})
+
+	t.Run("test mode omits user main and emits test harness", func(t *testing.T) {
+		src := `
+			import "math";
+			fn add(a: Int, b: Int) -> Int { return a + b; }
+			fn main() {
+				let port = Args.flag(default=8080);
+				let _ = math.sqrt(float(port));
+				Println("user main should not run");
+			}
+			fn test_add() { AssertEq(add(2, 3), 5); }
+		`
+		// Use Float(port) for valid Zenth
+		src = strings.ReplaceAll(src, "float(port)", "Float(port)")
+		out := generateTestMode(t, src, []string{"test_add"})
+		assertContains(t, out, "func add(")
+		assertContains(t, out, "func test_add()")
+		assertContains(t, out, "func main()")
+		assertContains(t, out, "test_add()")
+		assertNotContains(t, out, "user main should not run")
+		assertNotContains(t, out, "flag.Parse()")
+		assertNotContains(t, out, "_zflag_port")
+		assertNotContains(t, out, `"math"`)
+	})
+
+	t.Run("test mode works with no other imports", func(t *testing.T) {
+		src := `
+			fn main() {}
+			fn test_noop() { let x = 1 + 1; let _ = x; }
+		`
+		out := generateTestMode(t, src, []string{"test_noop"})
+		assertContains(t, out, `"fmt"`)
+		assertContains(t, out, `"os"`)
+		assertContains(t, out, "func main()")
+		assertContains(t, out, "test_noop()")
+	})
+
+	t.Run("test mode respects aliased fmt import", func(t *testing.T) {
+		src := `
+			import "fmt" as f;
+			fn main() {}
+			fn test_aliased() { f.println("hi"); }
+		`
+		out := generateTestMode(t, src, []string{"test_aliased"})
+		assertContains(t, out, `f "fmt"`)
+		assertContains(t, out, `f.Println("PASS test_aliased")`)
+	})
+}
+
+func TestAssertMessageCodegen(t *testing.T) {
+	src := `
+		fn main() {
+			Assert(true);
+			Assert(1 < 2, "order check");
+			AssertEq(3, 3);
+			AssertEq(3, 3, "equality check");
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, `zenth_assert(true, "test.zn", 3, "")`)
+	assertContains(t, out, `zenth_assert(1 < 2, "test.zn", 4, "order check")`)
+	assertContains(t, out, `zenth_assert_eq(3, 3, "test.zn", 5, "")`)
+	assertContains(t, out, `zenth_assert_eq(3, 3, "test.zn", 6, "equality check")`)
+}

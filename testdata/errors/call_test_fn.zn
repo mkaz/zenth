@@ -1,0 +1,7 @@
+fn main() {
+    test_something();
+}
+
+fn test_something() {
+    Assert(true);
+}

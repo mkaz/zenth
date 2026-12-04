@@ -828,6 +828,12 @@ func TestBuildAndRun(t *testing.T) {
 				"sc_range_find=3,true,3",
 			},
 		},
+		{
+			file: "inline_tests.zn",
+			contains: []string{
+				"double=42",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1286,6 +1292,18 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/find_wrong_arity.zn",
 			errMsg: "find() takes exactly 1 argument, got 0",
+		},
+		{
+			file:   "errors/call_test_fn.zn",
+			errMsg: `cannot call test function "test_something" from non-test code`,
+		},
+		{
+			file:   "errors/assert_bad_msg.zn",
+			errMsg: "Assert() message must be Str, got Int",
+		},
+		{
+			file:   "errors/assert_eq_bad_msg.zn",
+			errMsg: "AssertEq() message must be Str, got Int",
 		},
 	}
 

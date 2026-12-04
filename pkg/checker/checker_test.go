@@ -935,3 +935,134 @@ func TestArrayAndRangeAnyAllFind(t *testing.T) {
 		})
 	}
 }
+
+func TestInlineTestFunctions(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{
+			"normal file with main and test_*",
+			`fn add(a: Int, b: Int) -> Int { return a + b; }
+			 fn main() { Println(Str(add(1, 2))); }
+			 fn test_add() { AssertEq(add(2, 3), 5); }`,
+		},
+		{
+			"test_* calling another test_*",
+			`fn main() {}
+			 fn test_one() { Assert(true); }
+			 fn test_two() { test_one(); }`,
+		},
+		{
+			"closure inside test_* calling test_*",
+			`fn main() {}
+			 fn test_inner() { Assert(true); }
+			 fn test_outer() { let f = fn() { test_inner(); }; f(); }`,
+		},
+		{
+			"obj method starting with test_ is callable from main",
+			`obj Probe {
+				val: Int;
+				fn test_ok() -> Bool { return self.val > 0; }
+			 }
+			 fn main() {
+				let p = Probe(val=1);
+				Println(Str(p.test_ok()));
+			 }`,
+		},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{
+			"type error inside test_* is still checked",
+			`fn main() {}
+			 fn test_bad() { let x: Int = "oops"; }`,
+			"cannot assign Str to Int",
+		},
+		{
+			"calling test_* from main",
+			`fn main() { test_foo(); }
+			 fn test_foo() { Assert(true); }`,
+			`cannot call test function "test_foo" from non-test code`,
+		},
+		{
+			"calling test_* from helper function",
+			`fn helper() { test_foo(); }
+			 fn main() { helper(); }
+			 fn test_foo() { Assert(true); }`,
+			`cannot call test function "test_foo" from non-test code`,
+		},
+		{
+			"referencing test_* as function value from main",
+			`fn main() { let f = test_foo; f(); }
+			 fn test_foo() { Assert(true); }`,
+			`cannot reference test function "test_foo" from non-test code`,
+		},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestAssertOptionalMessage(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"Assert without message", `fn main() { Assert(true); }`},
+		{"Assert with message", `fn main() { Assert(1 < 2, "one is less than two"); }`},
+		{"Assert with dynamic message", `fn main() { let n = 3; Assert(n > 0, "n=" + Str(n)); }`},
+		{"AssertEq without message", `fn main() { AssertEq(2 + 2, 4); }`},
+		{"AssertEq with message", `fn main() { AssertEq(2 + 2, 4, "basic addition"); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"Assert no args", `fn main() { Assert(); }`, "Assert() takes 1 or 2 arguments, got 0"},
+		{"Assert too many args", `fn main() { Assert(true, "a", "b"); }`, "Assert() takes 1 or 2 arguments, got 3"},
+		{"Assert non-string message", `fn main() { Assert(true, 42); }`, "Assert() message must be Str, got Int"},
+		{"AssertEq too few args", `fn main() { AssertEq(1); }`, "AssertEq() takes 2 or 3 arguments, got 1"},
+		{"AssertEq too many args", `fn main() { AssertEq(1, 1, "a", "b"); }`, "AssertEq() takes 2 or 3 arguments, got 4"},
+		{"AssertEq non-string message", `fn main() { AssertEq(1, 1, 99); }`, "AssertEq() message must be Str, got Int"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/mkaz/zenth/pkg/ast"
@@ -46,8 +47,10 @@ func RunTests(path string, verbose bool) ([]TestResult, error) {
 	return results, nil
 }
 
-// discoverTestFiles finds all *_test.zn files in the given path.
-// If path is a single file, returns just that file.
+// discoverTestFiles finds test files in the given path.
+// If path is a single .zn file, returns just that file.
+// If path is a directory, returns all *_test.zn files plus any regular .zn
+// files that contain top-level fn test_* declarations.
 func discoverTestFiles(path string) ([]string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -55,14 +58,14 @@ func discoverTestFiles(path string) ([]string, error) {
 	}
 
 	if !info.IsDir() {
-		// Single file
-		if !strings.HasSuffix(path, "_test.zn") {
-			return nil, fmt.Errorf("test files must end with _test.zn: %s", path)
+		// Single file: accept any .zn file
+		if !strings.HasSuffix(path, ".zn") {
+			return nil, fmt.Errorf("test files must end with .zn: %s", path)
 		}
 		return []string{path}, nil
 	}
 
-	// Directory: find all *_test.zn files
+	// Directory: include all *_test.zn files and any .zn files containing test_* functions
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read directory %s: %w", path, err)
@@ -70,34 +73,54 @@ func discoverTestFiles(path string) ([]string, error) {
 
 	var files []string
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), "_test.zn") {
-			files = append(files, filepath.Join(path, entry.Name()))
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".zn") {
+			continue
+		}
+		fullPath := filepath.Join(path, entry.Name())
+		if strings.HasSuffix(entry.Name(), "_test.zn") || hasTestFunctionDecl(fullPath) {
+			files = append(files, fullPath)
 		}
 	}
 	return files, nil
 }
 
-// findTestFunctions parses a Zenth source and returns the names of fn test_*() functions.
-func findTestFunctions(filename, source string) ([]string, error) {
-	l := lexer.New(filename, source)
+// hasTestFunctionDecl reports whether file defines at least one top-level fn test_* function.
+func hasTestFunctionDecl(file string) bool {
+	src, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	l := lexer.New(file, string(src))
 	tokens, err := l.Tokenize()
 	if err != nil {
-		return nil, fmt.Errorf("lex error: %w", err)
+		return strings.Contains(string(src), "fn test_")
 	}
-
 	p := parser.New(tokens)
 	prog, err := p.Parse()
 	if err != nil {
-		return nil, fmt.Errorf("parse error: %w", err)
+		return strings.Contains(string(src), "fn test_")
 	}
+	for _, stmt := range prog.Stmts {
+		if fn, ok := stmt.(*ast.FnDecl); ok && strings.HasPrefix(fn.Name, "test_") {
+			return true
+		}
+	}
+	return false
+}
 
+// findTestFunctions returns the names of top-level fn test_*() functions in prog.
+// Returns an error if any test_* function declares parameters.
+func findTestFunctions(prog *ast.Program) ([]string, error) {
 	var testNames []string
 	for _, stmt := range prog.Stmts {
-		if fn, ok := stmt.(*ast.FnDecl); ok {
-			if strings.HasPrefix(fn.Name, "test_") {
-				testNames = append(testNames, fn.Name)
-			}
+		fn, ok := stmt.(*ast.FnDecl)
+		if !ok || !strings.HasPrefix(fn.Name, "test_") {
+			continue
 		}
+		if len(fn.Params) > 0 {
+			return nil, fmt.Errorf("test function %s() must take no parameters, got %d", fn.Name, len(fn.Params))
+		}
+		testNames = append(testNames, fn.Name)
 	}
 	return testNames, nil
 }
@@ -113,19 +136,7 @@ func runTestFile(file string, verbose bool) TestResult {
 		return result
 	}
 
-	// Find test function names
-	testNames, err := findTestFunctions(file, string(src))
-	if err != nil {
-		result.Error = fmt.Sprintf("parse error: %v", err)
-		return result
-	}
-
-	if len(testNames) == 0 {
-		result.Error = "no test functions found (functions must start with test_)"
-		return result
-	}
-
-	// Compile through the normal pipeline
+	// Lex and parse
 	l := lexer.New(file, string(src))
 	tokens, err := l.Tokenize()
 	if err != nil {
@@ -137,6 +148,18 @@ func runTestFile(file string, verbose bool) TestResult {
 	prog, err := p.Parse()
 	if err != nil {
 		result.Error = fmt.Sprintf("%v", err)
+		return result
+	}
+
+	// Find and validate test functions
+	testNames, err := findTestFunctions(prog)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+
+	if len(testNames) == 0 {
+		result.Error = "no test functions found (functions must start with test_)"
 		return result
 	}
 
@@ -178,11 +201,9 @@ func runTestFile(file string, verbose bool) TestResult {
 	}
 
 	gen := codegen.New()
+	gen.TestMode = true
+	gen.TestFunctions = testNames
 	goSrc := gen.Generate(prog)
-
-	// Inject a test harness main() into the generated Go source.
-	// The generated code won't have a main() since the .zn file doesn't have one.
-	goSrc = injectTestMain(goSrc, testNames)
 
 	// Build to temp binary
 	tmpDir, err := os.MkdirTemp("", "zenth-test-*")
@@ -197,6 +218,17 @@ func runTestFile(file string, verbose bool) TestResult {
 		result.Error = fmt.Sprintf("cannot write go.mod: %v", err)
 		return result
 	}
+
+	// Fetch any external Go modules needed by the generated test binary
+	for _, modPath := range gen.ExternalDeps() {
+		getCmd := exec.Command("go", "get", modPath)
+		getCmd.Dir = tmpDir
+		if getOut, err := getCmd.CombinedOutput(); err != nil {
+			result.Error = fmt.Sprintf("go get %s failed: %s", modPath, string(getOut))
+			return result
+		}
+	}
+
 	if err := os.WriteFile(filepath.Join(tmpDir, "main.go"), []byte(goSrc), 0644); err != nil {
 		result.Error = fmt.Sprintf("cannot write main.go: %v", err)
 		return result
@@ -240,45 +272,6 @@ func runTestFile(file string, verbose bool) TestResult {
 	return result
 }
 
-// injectTestMain appends a Go func main() that calls each test function
-// with panic recovery and prints structured PASS/FAIL output.
-func injectTestMain(goSrc string, testNames []string) string {
-	// Ensure "os" is imported (needed for os.Exit in the test harness).
-	// The codegen may not have included it if the .zn file didn't use os.
-	if !strings.Contains(goSrc, `"os"`) {
-		goSrc = strings.Replace(goSrc, "import (\n", "import (\n\t\"os\"\n", 1)
-	}
-
-	var b strings.Builder
-	b.WriteString(goSrc)
-	b.WriteString("\n")
-	b.WriteString("func main() {\n")
-	b.WriteString("\tpassed := 0\n")
-	b.WriteString("\tfailed := 0\n")
-
-	for _, name := range testNames {
-		// Each test is called in a closure with deferred recover.
-		// Top-level functions in codegen keep their original name (no export capitalization).
-		b.WriteString(fmt.Sprintf("\tfunc() {\n"))
-		b.WriteString(fmt.Sprintf("\t\tdefer func() {\n"))
-		b.WriteString(fmt.Sprintf("\t\t\tif r := recover(); r != nil {\n"))
-		b.WriteString(fmt.Sprintf("\t\t\t\tfmt.Printf(\"FAIL %s %%v\\n\", r)\n", name))
-		b.WriteString(fmt.Sprintf("\t\t\t\tfailed++\n"))
-		b.WriteString(fmt.Sprintf("\t\t\t} else {\n"))
-		b.WriteString(fmt.Sprintf("\t\t\t\tfmt.Println(\"PASS %s\")\n", name))
-		b.WriteString(fmt.Sprintf("\t\t\t\tpassed++\n"))
-		b.WriteString(fmt.Sprintf("\t\t\t}\n"))
-		b.WriteString(fmt.Sprintf("\t\t}()\n"))
-		b.WriteString(fmt.Sprintf("\t\t%s()\n", name))
-		b.WriteString(fmt.Sprintf("\t}()\n"))
-	}
-
-	b.WriteString("\tfmt.Printf(\"%%d passed, %%d failed\\n\", passed, failed)\n")
-	b.WriteString("\tif failed > 0 { os.Exit(1) }\n")
-	b.WriteString("}\n")
-	return b.String()
-}
-
 // parseTestOutput reads the structured output from the test binary.
 func parseTestOutput(output string, testNames []string) []SingleTest {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
@@ -304,6 +297,9 @@ func parseTestOutput(output string, testNames []string) []SingleTest {
 			tests = append(tests, SingleTest{Name: name, Passed: true})
 		} else {
 			msg := strings.TrimPrefix(line, "FAIL "+name+" ")
+			if unquoted, err := strconv.Unquote(msg); err == nil {
+				msg = unquoted
+			}
 			tests = append(tests, SingleTest{Name: name, Passed: false, Error: msg})
 		}
 	}

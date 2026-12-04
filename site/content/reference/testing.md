@@ -3,11 +3,13 @@ title: "Testing"
 weight: 16
 ---
 
-Zenth has a built-in test runner that discovers and runs test functions. Test files live in a `tests/` directory and use the `_test.zn` suffix.
+Zenth has a built-in test runner that discovers and runs test functions. You can write tests either in dedicated `*_test.zn` files (typically in a `tests/` directory) or inline inside any normal `.zn` file alongside your program code and `fn main()`.
 
 ## Writing Tests
 
-Create a file ending with `_test.zn` in a `tests/` directory. Define test functions that start with `test_`:
+### Dedicated Test Files
+
+Create a file ending with `_test.zn` in a `tests/` directory and define test functions that start with `test_`:
 
 ```zenth
 // tests/math_test.zn
@@ -22,45 +24,102 @@ fn test_negative_numbers() {
 }
 ```
 
-Test files do not need a `fn main()` -- the test runner generates one automatically.
+Dedicated test files do not need a `fn main()` -- the test runner generates one automatically.
+
+### Inline Tests in Normal Files
+
+You can also place `fn test_*()` functions directly in a regular `.zn` file alongside `fn main()` and your application functions:
+
+```zenth
+// calc.zn
+
+fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+fn factorial(n: Int) -> Int {
+    if n <= 1 {
+        return 1;
+    }
+    return n * factorial(n - 1);
+}
+
+fn main() {
+    Println("5! = " + Str(factorial(5)));
+}
+
+fn test_add() {
+    AssertEq(add(2, 3), 5);
+    AssertEq(add(-1, 1), 0);
+}
+
+fn test_factorial() {
+    AssertEq(factorial(0), 1);
+    AssertEq(factorial(5), 120);
+}
+```
+
+Run the inline tests directly against the file:
+
+```sh
+zenth test calc.zn
+```
+
+How inline tests behave in each mode:
+
+- **`zenth test calc.zn`**: Runs every top-level `fn test_*()` function and skips `fn main()`. Top-level functions, types, objects, enums, and variables in the file are all available to the tests.
+- **`zenth build calc.zn` / `zenth run calc.zn`**: Type-checks all `fn test_*()` functions (so broken tests are caught on every build), then omits them from the generated Go code and compiled binary. Non-test code cannot call `test_*` functions directly.
+- **Local modules**: Library `.zn` files imported via `import "./mod"` can also include inline `fn test_*()` functions. Those test functions are omitted from the compiled module package and can be run directly with `zenth test mod.zn`.
 
 ## Assertions
 
 Two assertion functions are available in all Zenth programs, not just test files:
 
-### Assert(condition)
+### Assert(condition[, message])
 
-Panics if `condition` is `false`, reporting the file and line number:
+Panics if `condition` is `false`, reporting the file, line number, and optional `Str` message:
 
 ```zenth
 Assert(Len("hello") == 5);
-Assert(x > 0);
-Assert(items.exists("key"));
+Assert(x > 0, "x must be positive");
+Assert(items.exists("key"), "missing expected key");
 ```
 
-On failure:
+On failure (without message):
 ```
 assert failed at tests/math_test.zn:4
 ```
 
-### AssertEq(got, expected)
+On failure (with message):
+```
+assert failed at tests/math_test.zn:5: x must be positive
+```
 
-Panics if `got != expected`, reporting the file, line, and both values:
+### AssertEq(got, expected[, message])
+
+Panics if `got != expected`, reporting the file, line, optional `Str` message, and both values:
 
 ```zenth
 AssertEq(add(2, 3), 5);
-AssertEq(name.upper(), "ALICE");
-AssertEq(Len(items), 3);
+AssertEq(name.upper(), "ALICE", "name should be uppercased");
+AssertEq(Len(items), 3, "expected 3 items");
 ```
 
-On failure:
+On failure (without message):
 ```
 assert_eq failed at tests/math_test.zn:8
   expected: 5
        got: 4
 ```
 
-`AssertEq` uses the `==` operator, so both values must be the same comparable type.
+On failure (with message):
+```
+assert_eq failed at tests/math_test.zn:9: name should be uppercased
+  expected: ALICE
+       got: alice
+```
+
+`AssertEq` uses the `==` operator, so `got` and `expected` must be the same comparable type. The optional message must be a `Str` (string literals or dynamic string expressions both work).
 
 ## Running Tests
 
@@ -70,17 +129,20 @@ Run all tests in the default `tests/` directory:
 zenth test
 ```
 
-Run tests in a specific directory:
+Run tests in a specific directory (discovers all `*_test.zn` files as well as any regular `.zn` files containing `fn test_*` functions, silently skipping `.zn` files with no test functions):
 
 ```sh
-zenth test path/to/tests/
+zenth test path/to/dir/
 ```
 
-Run a single test file:
+Run a single test file or any normal `.zn` file containing `test_*` functions:
 
 ```sh
 zenth test tests/math_test.zn
+zenth test calc.zn
 ```
+
+If you run `zenth test` directly on a single `.zn` file that contains no `test_*` functions, it reports an error and exits with status `1`.
 
 ## Output Format
 
@@ -149,9 +211,10 @@ Module imports in test files support all the same features as in regular program
 
 ## Conventions
 
-- Test files: `*_test.zn` in a `tests/` directory
-- Test functions: `fn test_*()` with no parameters and no return type
-- One `tests/` directory at the project root is the default location
+- Test files: dedicated `*_test.zn` files (default directory `tests/`), or inline `fn test_*()` functions in any `.zn` file
+- Test functions: top-level `fn test_*()` with no parameters (declaring parameters on a `fn test_*` function is an error when running `zenth test`)
+- One `tests/` directory at the project root is the default location when running `zenth test` with no arguments
+- During `zenth build` and `zenth run`, `fn test_*` functions are type-checked and then omitted from the generated binary
 - Use `Assert` for boolean conditions, `AssertEq` for value comparison
 - Helper functions (without the `test_` prefix) can be defined in test files and called from test functions
 

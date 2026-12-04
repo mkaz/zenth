@@ -188,7 +188,7 @@ Zenth provides several built-in functions that are always available:
 | `File(path)` | Build a file value for file methods |
 | `Input(text)` | Display editable pre-filled text and return the result (returns `Str`) |
 | `Exit([code])` | Exit the program (`0` when omitted) |
-| `Assert(cond)` / `AssertEq(got, expected)` | Built-in test/assertion helpers |
+| `Assert(cond[, msg])` / `AssertEq(got, expected[, msg])` | Built-in test/assertion helpers with optional `Str` message |
 
 ### Conversion Examples
 

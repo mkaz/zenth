@@ -62,19 +62,10 @@ func Build(opts Options) error {
 	}
 
 	// Resolve local imports: set GoPackagePath and collect module entries
-	// Also collect external Go module paths for import_go statements
 	var modules []moduleEntry
-	var goExternalPaths []string
 	for _, stmt := range prog.Stmts {
 		imp, ok := stmt.(*ast.ImportDecl)
-		if !ok {
-			continue
-		}
-		if imp.IsGoExternal {
-			goExternalPaths = append(goExternalPaths, imp.Path)
-			continue
-		}
-		if !imp.IsLocal {
+		if !ok || !imp.IsLocal {
 			continue
 		}
 		rel := strings.TrimPrefix(imp.Path, "./")
@@ -112,8 +103,8 @@ func Build(opts Options) error {
 	gen := codegen.New()
 	goSrc := gen.Generate(prog)
 
-	// Collect external deps needed by codegen helpers
-	goExternalPaths = append(goExternalPaths, gen.ExternalDeps()...)
+	// Collect external deps needed by generated code (import_go + codegen helpers)
+	goExternalPaths := gen.ExternalDeps()
 
 	if opts.EmitGo {
 		fmt.Print(goSrc)

@@ -2,6 +2,9 @@ package codegen
 
 import (
 	"fmt"
+	"go/scanner"
+	gotoken "go/token"
+	"path"
 	"strings"
 
 	"github.com/mkaz/zenth/pkg/ast"
@@ -13,8 +16,11 @@ type Generator struct {
 	buf                           strings.Builder
 	indent                        int
 	PackageName                   string            // defaults to "main"; set to module name for module codegen
+	TestMode                      bool              // true when compiling for `zenth test`
+	TestFunctions                 []string          // test function names to run in generated test harness main()
 	topLevel                      bool              // true when generating package-level (non-function) code
 	imports                       map[string]string // Go import path -> alias (or empty)
+	externalGoImports             []string          // used import_go paths emitted into imports
 	objs                          map[string]*ast.ObjDecl
 	funcs                         map[string]*ast.FnDecl // "name" or "StructName.methodName"
 	typeAliases                   map[string]*ast.TypeExpr
@@ -136,6 +142,7 @@ func New() *Generator {
 // ExternalDeps returns external Go module paths required by the generated code.
 func (g *Generator) ExternalDeps() []string {
 	var deps []string
+	deps = append(deps, g.externalGoImports...)
 	if g.needsInput {
 		deps = append(deps, "golang.org/x/term")
 	}
@@ -145,6 +152,7 @@ func (g *Generator) ExternalDeps() []string {
 // Generate produces Go source code from a Zenth AST.
 func (g *Generator) Generate(prog *ast.Program) string {
 	// First pass: collect objects, functions, and imports
+	var explicitImports []*ast.ImportDecl
 	for _, stmt := range prog.Stmts {
 		switch s := stmt.(type) {
 		case *ast.ObjDecl:
@@ -157,7 +165,11 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		case *ast.FnDecl:
 			g.funcs[s.Name] = s
 		case *ast.ImportDecl:
-			g.addImport(s)
+			if !s.IsLocal && !s.IsGoExternal && s.Path == "http" {
+				g.addImport(s)
+			} else {
+				explicitImports = append(explicitImports, s)
+			}
 		case *ast.TypeAliasDecl:
 			g.typeAliases[s.Name] = s.Type
 		}
@@ -165,11 +177,26 @@ func (g *Generator) Generate(prog *ast.Program) string {
 
 	// Generate all top-level declarations into a buffer
 	var body strings.Builder
+	skippedAny := false
 	g.topLevel = true
 	for _, stmt := range prog.Stmts {
-		switch stmt.(type) {
+		switch s := stmt.(type) {
 		case *ast.ImportDecl:
 			continue // handled separately
+		case *ast.FnDecl:
+			if !g.TestMode && strings.HasPrefix(s.Name, "test_") {
+				skippedAny = true
+				continue
+			}
+			if g.TestMode && s.Name == "main" {
+				skippedAny = true
+				continue
+			}
+			old := g.buf
+			g.buf = strings.Builder{}
+			g.genNode(stmt)
+			body.WriteString(g.buf.String())
+			g.buf = old
 		default:
 			old := g.buf
 			g.buf = strings.Builder{}
@@ -179,6 +206,25 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		}
 	}
 	g.topLevel = false
+
+	// Add explicit imports. If any top-level functions (test_* in build mode or
+	// main in test mode) were omitted, only keep explicit imports actually
+	// referenced in the generated body so Go doesn't fail on unused imports.
+	if !skippedAny {
+		for _, imp := range explicitImports {
+			g.addImport(imp)
+		}
+	} else if len(explicitImports) > 0 {
+		usedSelectors := scanUsedSelectors(body.String())
+		for _, imp := range explicitImports {
+			for _, name := range importSelectorNames(imp) {
+				if usedSelectors[name] {
+					g.addImport(imp)
+					break
+				}
+			}
+		}
+	}
 
 	// Now build the final output
 	g.buf.Reset()
@@ -262,6 +308,22 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.imports["encoding/json"] = ""
 		g.imports["fmt"] = ""
 		g.imports["os"] = ""
+	}
+
+	var testFmtPkg, testOsPkg string
+	if g.TestMode && len(g.TestFunctions) > 0 {
+		testFmtPkg = "fmt"
+		if alias, exists := g.imports["fmt"]; !exists {
+			g.imports["fmt"] = ""
+		} else if alias != "" {
+			testFmtPkg = alias
+		}
+		testOsPkg = "os"
+		if alias, exists := g.imports["os"]; !exists {
+			g.imports["os"] = ""
+		} else if alias != "" {
+			testOsPkg = alias
+		}
 	}
 
 	if len(g.imports) > 0 {
@@ -1074,16 +1136,22 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("")
 	}
 	if g.needsAssert {
-		g.writeln("func zenth_assert(cond bool, file string, line int) {")
+		g.writeln("func zenth_assert(cond bool, file string, line int, msg string) {")
 		g.writeln("\tif !cond {")
+		g.writeln("\t\tif msg != \"\" {")
+		g.writeln("\t\t\tpanic(fmt.Sprintf(\"assert failed at %s:%d: %s\", file, line, msg))")
+		g.writeln("\t\t}")
 		g.writeln("\t\tpanic(fmt.Sprintf(\"assert failed at %s:%d\", file, line))")
 		g.writeln("\t}")
 		g.writeln("}")
 		g.writeln("")
 	}
 	if g.needsAssertEq {
-		g.writeln("func zenth_assert_eq[T comparable](got, expected T, file string, line int) {")
+		g.writeln("func zenth_assert_eq[T comparable](got, expected T, file string, line int, msg string) {")
 		g.writeln("\tif got != expected {")
+		g.writeln("\t\tif msg != \"\" {")
+		g.writeln("\t\t\tpanic(fmt.Sprintf(\"assert_eq failed at %s:%d: %s\\n  expected: %v\\n       got: %v\", file, line, msg, expected, got))")
+		g.writeln("\t\t}")
 		g.writeln("\t\tpanic(fmt.Sprintf(\"assert_eq failed at %s:%d\\n  expected: %v\\n       got: %v\", file, line, expected, got))")
 		g.writeln("\t}")
 		g.writeln("}")
@@ -1370,7 +1438,96 @@ func (g *Generator) Generate(prog *ast.Program) string {
 
 	g.buf.WriteString(body.String())
 
+	if g.TestMode && len(g.TestFunctions) > 0 {
+		g.writeTestMain(testFmtPkg, testOsPkg)
+	}
+
 	return g.buf.String()
+}
+
+func (g *Generator) writeTestMain(fmtPkg, osPkg string) {
+	g.writeln("")
+	g.writeln("func main() {")
+	g.writeln("\tpassed := 0")
+	g.writeln("\tfailed := 0")
+	for _, name := range g.TestFunctions {
+		g.writeln("\tfunc() {")
+		g.writeln("\t\tdefer func() {")
+		g.writeln("\t\t\tif r := recover(); r != nil {")
+		g.writef("\t\t\t\t%s.Printf(\"FAIL %s %%q\\n\", %s.Sprint(r))\n", fmtPkg, name, fmtPkg)
+		g.writeln("\t\t\t\tfailed++")
+		g.writeln("\t\t\t} else {")
+		g.writef("\t\t\t\t%s.Println(\"PASS %s\")\n", fmtPkg, name)
+		g.writeln("\t\t\t\tpassed++")
+		g.writeln("\t\t\t}")
+		g.writeln("\t\t}()")
+		g.writef("\t\t%s()\n", name)
+		g.writeln("\t}()")
+	}
+	g.writef("\t%s.Printf(\"%%d passed, %%d failed\\n\", passed, failed)\n", fmtPkg)
+	g.writef("\tif failed > 0 { %s.Exit(1) }\n", osPkg)
+	g.writeln("}")
+}
+
+// scanUsedSelectors tokenizes Go source and returns all identifiers immediately
+// followed by a '.' token (e.g. package qualifiers like "math" in "math.Sqrt").
+func scanUsedSelectors(src string) map[string]bool {
+	used := make(map[string]bool)
+	fset := gotoken.NewFileSet()
+	file := fset.AddFile("", fset.Base(), len(src))
+	var s scanner.Scanner
+	s.Init(file, []byte(src), nil, 0)
+
+	var prevTok gotoken.Token
+	var prevLit string
+	for {
+		_, tok, lit := s.Scan()
+		if tok == gotoken.EOF {
+			break
+		}
+		if tok == gotoken.PERIOD && prevTok == gotoken.IDENT {
+			used[prevLit] = true
+		}
+		prevTok = tok
+		prevLit = lit
+	}
+	return used
+}
+
+// importSelectorNames returns the candidate Go package qualifier names for an ImportDecl.
+func importSelectorNames(imp *ast.ImportDecl) []string {
+	if imp.Alias != "" {
+		return []string{imp.Alias}
+	}
+	var goPath string
+	switch {
+	case imp.IsLocal:
+		goPath = imp.GoPackagePath
+	case imp.IsGoExternal:
+		goPath = imp.Path
+	default:
+		goPath = mapImportPath(imp.Path)
+	}
+	base := path.Base(goPath)
+	names := []string{base}
+	// Go modules with major version suffixes (e.g. "example.com/foo/v2")
+	// typically declare package "foo" rather than "v2".
+	if imp.IsGoExternal && len(base) >= 2 && base[0] == 'v' {
+		allDigits := true
+		for i := 1; i < len(base); i++ {
+			if base[i] < '0' || base[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			parent := path.Base(path.Dir(goPath))
+			if parent != "." && parent != "/" {
+				names = append(names, parent)
+			}
+		}
+	}
+	return names
 }
 
 func (g *Generator) addImport(imp *ast.ImportDecl) {
@@ -1382,6 +1539,7 @@ func (g *Generator) addImport(imp *ast.ImportDecl) {
 	if imp.IsGoExternal {
 		// External Go module — use path verbatim
 		g.imports[imp.Path] = imp.Alias
+		g.externalGoImports = append(g.externalGoImports, imp.Path)
 		return
 	}
 	if imp.Path == "http" {
@@ -2669,18 +2827,30 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 		case "Assert":
 			g.needsAssert = true
 			pos := c.Pos()
-			g.writef("zenth_assert(")
+			g.write("zenth_assert(")
 			g.genExpr(c.Args[0])
-			g.writef(", %q, %d)", pos.File, pos.Line)
+			g.write(fmt.Sprintf(", %q, %d, ", pos.File, pos.Line))
+			if len(c.Args) == 2 {
+				g.genExpr(c.Args[1])
+			} else {
+				g.write(`""`)
+			}
+			g.write(")")
 			return
 		case "AssertEq":
 			g.needsAssertEq = true
 			pos := c.Pos()
-			g.writef("zenth_assert_eq(")
+			g.write("zenth_assert_eq(")
 			g.genExpr(c.Args[0])
 			g.write(", ")
 			g.genExpr(c.Args[1])
-			g.writef(", %q, %d)", pos.File, pos.Line)
+			g.write(fmt.Sprintf(", %q, %d, ", pos.File, pos.Line))
+			if len(c.Args) == 3 {
+				g.genExpr(c.Args[2])
+			} else {
+				g.write(`""`)
+			}
+			g.write(")")
 			return
 		case "Zip":
 			if c.ZipCall {

@@ -941,8 +941,8 @@ Qualified types work in all type positions: function parameters, variable annota
 | `Date.from(str)` | Parse date from string (default format: `%Y-%m-%d`) |
 | `Date.from(str, fmt)` | Parse date from string with custom format |
 | `Exit(code)` | Exit program with status code |
-| `Assert(cond)` | Panic if `cond` is false (reports file:line) |
-| `AssertEq(got, expected)` | Panic if `got != expected` (reports file:line and both values) |
+| `Assert(cond[, msg])` | Panic if `cond` is false (reports file:line and optional `Str` message) |
+| `AssertEq(got, expected[, msg])` | Panic if `got != expected` (reports file:line, optional `Str` message, and both values) |
 
 ### Built-in Constants
 
@@ -1136,19 +1136,20 @@ fn main() {
 
 ## Testing
 
-Zenth has a built-in test runner. Test files use `_test.zn` suffix and live in a `tests/` directory.
+Zenth has a built-in test runner. Tests can live in dedicated `*_test.zn` files (default directory: `tests/`) or inline inside any normal `.zn` file alongside `fn main()`.
 
 ### Running Tests
 
 ```sh
 zenth test               # run all tests in tests/
-zenth test path/to/dir   # run tests in specific directory
-zenth test file_test.zn  # run a single test file
+zenth test path/to/dir   # run *_test.zn and any .zn files with test_* functions in dir
+zenth test file_test.zn  # run a single dedicated test file
+zenth test app.zn        # run inline test_* functions in a normal .zn file
 ```
 
 ### Writing Tests
 
-Test functions start with `test_` and need no `fn main()`:
+Test functions start with `test_` and take no parameters. Dedicated test files need no `fn main()`:
 
 ```zenth
 // tests/math_test.zn
@@ -1164,10 +1165,33 @@ fn test_strings() {
 }
 ```
 
+Inline tests can be mixed directly into normal `.zn` files with `fn main()`:
+
+```zenth
+// calc.zn
+
+fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+fn main() {
+    Println(Str(add(2, 3)));
+}
+
+fn test_add() {
+    AssertEq(add(2, 3), 5);
+}
+```
+
+- `zenth test calc.zn` skips `fn main()` and runs all `fn test_*()` functions.
+- `zenth build` / `zenth run` still type-check `fn test_*()` functions, then omit them from the generated Go output and binary.
+- Non-test code cannot call top-level `test_*` functions.
+- Directory runs (`zenth test dir/`) scan all `.zn` files, running `*_test.zn` files and any `.zn` files defining `fn test_*` (silently skipping `.zn` files with none). Running `zenth test file.zn` directly on a file with no `test_*` functions reports an error and exits 1.
+
 ### Assertions
 
-- `Assert(cond)` -- panics with `file:line` if `cond` is false
-- `AssertEq(got, expected)` -- panics with `file:line` and both values if `got != expected`
+- `Assert(cond[, msg])` -- panics with `file:line` (and optional `Str` message) if `cond` is false
+- `AssertEq(got, expected[, msg])` -- panics with `file:line` (and optional `Str` message) and both values if `got != expected`
 
 Both assertions are available in all Zenth programs, not just test files.
 
@@ -1194,8 +1218,8 @@ All module features work in tests: function calls, object constructors with name
 
 ### Conventions
 
-- Test files: `*_test.zn` in a `tests/` directory
-- Test functions: `fn test_*()` with no parameters and no return type
+- Test files: `*_test.zn` (default `tests/` directory) or inline `fn test_*()` in any `.zn` file (including local modules)
+- Test functions: top-level `fn test_*()` with no parameters (parameters cause an error in `zenth test`)
 - Helper functions (without `test_` prefix) can be defined in test files
 - Exit code is `0` if all tests pass, `1` if any fail
 

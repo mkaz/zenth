@@ -56,8 +56,8 @@ func TestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.Contains(stdout, "0.8.19") {
-		t.Errorf("expected version output to contain '0.8.19', got: %q", stdout)
+	if !strings.Contains(stdout, "0.8.22") {
+		t.Errorf("expected version output to contain '0.8.22', got: %q", stdout)
 	}
 }
 
@@ -196,5 +196,54 @@ func TestBuildInvalidSource(t *testing.T) {
 	_, _, err := runZenth("build", src)
 	if err == nil {
 		t.Fatal("expected non-zero exit code for invalid source")
+	}
+}
+
+func TestTestCommandNormalFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "app.zn")
+	content := `
+fn square(x: Int) -> Int { return x * x; }
+fn main() { Println("running app"); }
+fn test_square() { AssertEq(square(5), 25); }
+`
+	if err := os.WriteFile(src, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, err := runZenth("test", src)
+	if err != nil {
+		t.Fatalf("zenth test failed: %v\nstdout: %s\nstderr: %s", err, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "test_square ... PASS") {
+		t.Errorf("expected test_square PASS, got: %q", stdout)
+	}
+	if !strings.Contains(stdout, "1 passed, 0 failed") {
+		t.Errorf("expected summary '1 passed, 0 failed', got: %q", stdout)
+	}
+
+	// Verify build --emit-go omits test_* functions
+	goOut, stderr, err := runZenth("build", "--emit-go", src)
+	if err != nil {
+		t.Fatalf("zenth build --emit-go failed: %v\nstderr: %s", err, stderr)
+	}
+	if strings.Contains(goOut, "func test_square") {
+		t.Errorf("expected test_square to be omitted from build output:\n%s", goOut)
+	}
+}
+
+func TestTestCommandNormalFileNoTests(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "plain.zn")
+	if err := os.WriteFile(src, []byte(`fn main() { Println("hi"); }`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, _, err := runZenth("test", src)
+	if err == nil {
+		t.Fatal("expected non-zero exit code when file has no test_* functions")
+	}
+	if !strings.Contains(stdout, "no test functions found") {
+		t.Errorf("expected 'no test functions found', got: %q", stdout)
 	}
 }

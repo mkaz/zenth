@@ -62,6 +62,7 @@ type Checker struct {
 	typeAliases     map[string]*ast.TypeExpr
 	errors          []string
 	currentFunc     *FuncInfo // for checking return types
+	inTestFunc      bool      // true while checking a top-level fn test_* body
 	pendingFlagName string    // set before checking a let/var value for Flag()
 }
 
@@ -403,6 +404,9 @@ func (c *Checker) loadLocalModule(imp *ast.ImportDecl) {
 				if s.Name == "main" {
 					c.errorf(s.Pos(), "module file %s cannot define fn main", pf.name)
 					continue
+				}
+				if strings.HasPrefix(s.Name, "test_") {
+					continue // test functions are not exported from modules
 				}
 				fi := &FuncInfo{Name: s.Name}
 				for _, p := range s.Params {
@@ -768,9 +772,12 @@ func (c *Checker) checkJsonMethod(e *ast.CallExpr) ZType {
 
 func (c *Checker) checkFnDecl(f *ast.FnDecl) ZType {
 	prev := c.currentFunc
+	prevInTest := c.inTestFunc
 	info := c.funcs[f.Name]
 	if f.OwnerObj != "" {
 		info = c.funcs[f.OwnerObj+"."+f.Name]
+	} else if strings.HasPrefix(f.Name, "test_") {
+		c.inTestFunc = true
 	}
 	c.currentFunc = info
 
@@ -792,6 +799,7 @@ func (c *Checker) checkFnDecl(f *ast.FnDecl) ZType {
 	c.checkNode(f.Body)
 	c.popScope()
 	c.currentFunc = prev
+	c.inTestFunc = prevInTest
 	return TypeVoid
 }
 
@@ -2446,6 +2454,9 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			return c.checkObjConstructor(e, ident.Name)
 		}
 		if info, ok := c.funcs[ident.Name]; ok {
+			if info.Receiver == "" && strings.HasPrefix(ident.Name, "test_") && !c.inTestFunc {
+				c.errorf(e.Pos(), "cannot call test function %q from non-test code", ident.Name)
+			}
 			e.ResolvedFunc = ident.Name
 			c.checkArgs(e, info)
 			// Int(str, base) — two-argument form
@@ -3151,6 +3162,9 @@ func (c *Checker) checkIdentExpr(e *ast.IdentExpr) ZType {
 	if info, ok := c.funcs[e.Name]; ok {
 		// Only allow user-defined functions (not built-ins or methods) as values
 		if info.Receiver == "" {
+			if strings.HasPrefix(e.Name, "test_") && !c.inTestFunc {
+				c.errorf(e.Pos(), "cannot reference test function %q from non-test code", e.Name)
+			}
 			params := make([]ZType, len(info.Params))
 			copy(params, info.Params)
 			return &FuncType{Params: params, Returns: info.Return}
@@ -3831,13 +3845,19 @@ func (c *Checker) checkMatchExpr(e *ast.MatchExpr) ZType {
 
 func (c *Checker) checkAssertCall(e *ast.CallExpr) ZType {
 	args := c.getPositionalArgsForBuiltin(e, "Assert")
-	if len(args) != 1 {
-		c.errorf(e.Pos(), "Assert() takes exactly 1 argument, got %d", len(args))
+	if len(args) < 1 || len(args) > 2 {
+		c.errorf(e.Pos(), "Assert() takes 1 or 2 arguments, got %d", len(args))
 		return TypeVoid
 	}
 	argType := c.checkNode(args[0])
 	if !argType.Equals(TypeBool) {
 		c.errorf(args[0].Pos(), "Assert() argument must be Bool, got %s", argType)
+	}
+	if len(args) == 2 {
+		msgType := c.checkNode(args[1])
+		if !msgType.Equals(TypeStr) {
+			c.errorf(args[1].Pos(), "Assert() message must be Str, got %s", msgType)
+		}
 	}
 	e.ResolvedFunc = "Assert"
 	return TypeVoid
@@ -3845,14 +3865,20 @@ func (c *Checker) checkAssertCall(e *ast.CallExpr) ZType {
 
 func (c *Checker) checkAssertEqCall(e *ast.CallExpr) ZType {
 	args := c.getPositionalArgsForBuiltin(e, "AssertEq")
-	if len(args) != 2 {
-		c.errorf(e.Pos(), "AssertEq() takes exactly 2 arguments, got %d", len(args))
+	if len(args) < 2 || len(args) > 3 {
+		c.errorf(e.Pos(), "AssertEq() takes 2 or 3 arguments, got %d", len(args))
 		return TypeVoid
 	}
 	gotType := c.checkNode(args[0])
 	expectedType := c.checkNode(args[1])
 	if !gotType.Equals(expectedType) {
 		c.errorf(args[1].Pos(), "AssertEq() arguments must be the same type, got %s and %s", gotType, expectedType)
+	}
+	if len(args) == 3 {
+		msgType := c.checkNode(args[2])
+		if !msgType.Equals(TypeStr) {
+			c.errorf(args[2].Pos(), "AssertEq() message must be Str, got %s", msgType)
+		}
 	}
 	e.ResolvedFunc = "AssertEq"
 	return TypeVoid
