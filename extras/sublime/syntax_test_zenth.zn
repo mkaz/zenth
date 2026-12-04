@@ -1,0 +1,120 @@
+// SYNTAX TEST "Packages/Zenth/Zenth.sublime-syntax"
+
+// Line comment
+// <- comment.line.double-slash.zenth punctuation.definition.comment.zenth
+// ^^^^^^^^^^^^ comment.line.double-slash.zenth
+
+# Hash comment
+// <- comment.line.number-sign.zenth punctuation.definition.comment.zenth
+// ^^^^^^^^^^^ comment.line.number-sign.zenth
+
+/* Block comment */
+// <- comment.block.zenth punctuation.definition.comment.begin.zenth
+//               ^^ comment.block.zenth punctuation.definition.comment.end.zenth
+
+import "math" as m;
+// ^^^ keyword.control.import.zenth
+//     ^^^^^^ string.quoted.double.zenth
+//            ^^ keyword.control.import.zenth
+
+import_go "strings";
+// ^^^^^^ keyword.control.import.zenth
+
+type Grid = Hashmap(Str, Int);
+// ^ storage.type.zenth
+//   ^^^^ entity.name.type.zenth
+//        ^ keyword.operator.assignment.zenth
+//          ^^^^^^^ support.type.builtin.zenth
+//                  ^^^ support.type.builtin.zenth
+//                       ^^^ support.type.builtin.zenth
+
+enum Color {
+// ^ storage.type.enum.zenth
+//   ^^^^^ entity.name.enum.zenth
+    Red,
+    Green,
+    Blue,
+}
+
+obj Point {
+//  ^^^^^ entity.name.struct.zenth
+    x: Float;
+//     ^^^^^ support.type.builtin.zenth
+    y: Float;
+
+    fn distance() -> Float {
+//  ^^ storage.type.function.zenth
+//     ^^^^^^^^ entity.name.function.zenth
+//                ^^ punctuation.separator.arrow.zenth
+//                   ^^^^^ support.type.builtin.zenth
+        return Sqrt(self.x * self.x + self.y * self.y);
+//      ^^^^^^ keyword.control.zenth
+//             ^^^^ support.function.builtin.zenth
+//                  ^^^^ variable.language.self.zenth
+    }
+}
+
+fn main() {
+// ^ storage.type.function.zenth
+// ^^^^ entity.name.function.zenth
+    let count: Int = 1_000_000;
+//  ^^^ storage.modifier.zenth
+//             ^^^ support.type.builtin.zenth
+//                   ^^^^^^^^^ constant.numeric.integer.zenth
+    var ratio: Float = 3.14_15;
+//  ^^^ storage.modifier.zenth
+//             ^^^^^ support.type.builtin.zenth
+//                     ^^^^^^^ constant.numeric.float.zenth
+    const max_val = INT_MAX;
+//  ^^^^^ storage.modifier.zenth
+//                  ^^^^^^^ constant.language.zenth
+
+    let ok = true;
+//           ^^^^ constant.language.boolean.zenth
+    let empty = nil;
+//              ^^^ constant.language.null.zenth
+
+    let name = "Zenth";
+//             ^^^^^^^ string.quoted.double.zenth
+    let msg = "Hello, {name}!\n";
+//            ^^^^^^^^ string.quoted.double.zenth
+//                    ^ punctuation.section.interpolation.begin.zenth
+//                         ^ punctuation.section.interpolation.end.zenth
+//                           ^^ constant.character.escape.zenth
+    let raw = 'Raw {name} string';
+//            ^^^^^^^^^^^^^^^^^^^ string.quoted.single.zenth
+    let multi = """
+//              ^^^ string.quoted.triple.zenth punctuation.definition.string.begin.zenth
+Hello {name}!
+//    ^ punctuation.section.interpolation.begin.zenth
+""";
+// <- string.quoted.triple.zenth punctuation.definition.string.end.zenth
+
+    let flag = Args.flag(default="hi");
+//             ^^^^ support.module.builtin.zenth
+//                  ^^^^ variable.function.zenth
+
+    for i in Range(0, 10) {
+//  ^^^ keyword.control.zenth
+//        ^^ keyword.control.zenth
+//           ^^^^^ support.function.builtin.zenth
+        if i == 5 {
+//      ^^ keyword.control.zenth
+//           ^^ keyword.operator.comparison.zenth
+            continue;
+//          ^^^^^^^^ keyword.control.zenth
+        }
+        Println("{i}");
+//      ^^^^^^^ support.function.builtin.zenth
+    }
+
+    match count {
+//  ^^^^^ keyword.control.zenth
+        0 => Println("zero");
+//        ^^ punctuation.separator.arrow.zenth
+        _ => Println("other");
+    }
+
+    let add_one = fn(x: Int) -> Int { return x + 1; };
+//                ^^ storage.type.function.zenth
+}

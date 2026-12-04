@@ -1,0 +1,223 @@
+%YAML 1.2
+---
+# See http://www.sublimetext.com/docs/syntax.html
+name: Zenth
+file_extensions:
+  - zn
+scope: source.zenth
+
+variables:
+  ident: '[A-Za-z_][A-Za-z0-9_]*'
+  type_ident: '[A-Z][A-Za-z0-9_]*'
+  builtin_types: '\b(?:Int|Float|Bool|Str|Byte|Date|File|Array|Tuple|Hashmap|Set|Fn)\b'
+  builtin_funcs: '\b(?:Print|Println|Input|Len|Str|Int|Float|Ord|Chr|File|Args|Env|Exit|Range|Rangei|Zip|Assert|AssertEq|Date|Hashmap|Tuple|Abs|Min|Max|Clamp|Round|Floor|Ceil|Pow|Sqrt|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Asinh|Acosh|Atanh|Log|Log2|Log10|Log1p|Exp|Exp2|Expm1|Cbrt|Trunc|Hypot|Mod|Dim|Copysign|Remainder|IsNaN|Signbit|NaN|Inf|IsInf|Pow10|Erf|Erfc|Gamma|Lgamma)\b'
+
+contexts:
+  main:
+    - include: comments
+    - include: strings
+    - include: declarations
+    - include: keywords
+    - include: constants
+    - include: numbers
+    - include: types
+    - include: builtins
+    - include: operators
+    - include: calls
+    - include: punctuation
+
+  comments:
+    - match: '//'
+      scope: punctuation.definition.comment.zenth
+      push:
+        - meta_scope: comment.line.double-slash.zenth
+        - match: '\n'
+          pop: true
+    - match: '#'
+      scope: punctuation.definition.comment.zenth
+      push:
+        - meta_scope: comment.line.number-sign.zenth
+        - match: '\n'
+          pop: true
+    - match: '/\*'
+      scope: punctuation.definition.comment.begin.zenth
+      push:
+        - meta_scope: comment.block.zenth
+        - match: '\*/'
+          scope: punctuation.definition.comment.end.zenth
+          pop: true
+
+  strings:
+    # Triple-quoted multi-line string (supports escapes and {interpolation})
+    - match: '"""'
+      scope: punctuation.definition.string.begin.zenth
+      push:
+        - meta_scope: string.quoted.triple.zenth
+        - match: '"""'
+          scope: punctuation.definition.string.end.zenth
+          pop: true
+        - include: string-escapes-double
+        - include: string-interpolation
+    # Double-quoted string (supports escapes and {interpolation})
+    - match: '"'
+      scope: punctuation.definition.string.begin.zenth
+      push:
+        - meta_scope: string.quoted.double.zenth
+        - match: '"'
+          scope: punctuation.definition.string.end.zenth
+          pop: true
+        - match: '\n'
+          scope: invalid.illegal.unclosed-string.zenth
+          pop: true
+        - include: string-escapes-double
+        - include: string-interpolation
+    # Single-quoted raw string (no interpolation)
+    - match: "'"
+      scope: punctuation.definition.string.begin.zenth
+      push:
+        - meta_scope: string.quoted.single.zenth
+        - match: "'"
+          scope: punctuation.definition.string.end.zenth
+          pop: true
+        - match: '\n'
+          scope: invalid.illegal.unclosed-string.zenth
+          pop: true
+        - match: '\\[nt\\''0]'
+          scope: constant.character.escape.zenth
+
+  string-escapes-double:
+    - match: '\\[nt\\"0{}]'
+      scope: constant.character.escape.zenth
+
+  string-interpolation:
+    - match: '\{'
+      scope: punctuation.section.interpolation.begin.zenth
+      push:
+        - meta_scope: meta.interpolation.zenth
+        - meta_content_scope: source.zenth.embedded
+        - match: '\}'
+          scope: punctuation.section.interpolation.end.zenth
+          pop: true
+        - match: '\{'
+          scope: punctuation.section.block.begin.zenth
+          push:
+            - match: '\}'
+              scope: punctuation.section.block.end.zenth
+              pop: true
+            - include: main
+        - include: main
+
+  declarations:
+    # Named function declaration: fn name(
+    - match: '\b(fn)\s+({{ident}})\b'
+      captures:
+        1: storage.type.function.zenth
+        2: entity.name.function.zenth
+    # Closure / anonymous function: fn(
+    - match: '\b(fn)\b(?=\s*\()'
+      captures:
+        1: storage.type.function.zenth
+    # Object declaration: obj Name
+    - match: '\b(obj)\s+({{ident}})\b'
+      captures:
+        1: storage.type.struct.zenth
+        2: entity.name.struct.zenth
+    # Enum declaration: enum Name
+    - match: '\b(enum)\s+({{ident}})\b'
+      captures:
+        1: storage.type.enum.zenth
+        2: entity.name.enum.zenth
+    # Interface declaration: interface Name
+    - match: '\b(interface)\s+({{ident}})\b'
+      captures:
+        1: storage.type.interface.zenth
+        2: entity.name.interface.zenth
+    # Type alias declaration: type Name
+    - match: '\b(type)\s+({{ident}})\b'
+      captures:
+        1: storage.type.zenth
+        2: entity.name.type.zenth
+
+  keywords:
+    - match: '\b(?:if|else|for|loop|in|match|return|break|continue)\b'
+      scope: keyword.control.zenth
+    - match: '\b(?:import|import_go|as)\b'
+      scope: keyword.control.import.zenth
+    - match: '\b(?:let|var|const)\b'
+      scope: storage.modifier.zenth
+    - match: '\b(?:fn|obj|enum|interface|type)\b'
+      scope: storage.type.zenth
+
+  constants:
+    - match: '\b(?:true|false)\b'
+      scope: constant.language.boolean.zenth
+    - match: '\bnil\b'
+      scope: constant.language.null.zenth
+    - match: '\b(?:INT_MAX|INT_MIN)\b'
+      scope: constant.language.zenth
+    - match: '\bself\b'
+      scope: variable.language.self.zenth
+
+  numbers:
+    - match: '\b\d[\d_]*\.\d[\d_]*\b'
+      scope: constant.numeric.float.zenth
+    - match: '\b\d[\d_]*\b'
+      scope: constant.numeric.integer.zenth
+
+  types:
+    - match: '{{builtin_types}}'
+      scope: support.type.builtin.zenth
+
+  builtins:
+    - match: '{{builtin_funcs}}(?=\s*\()'
+      scope: support.function.builtin.zenth
+    - match: '\b(?:Args)\b(?=\s*\.)'
+      scope: support.module.builtin.zenth
+
+  operators:
+    - match: '->|=>'
+      scope: punctuation.separator.arrow.zenth
+    - match: '\+\+|--'
+      scope: keyword.operator.increment-decrement.zenth
+    - match: '\+=|-=|\*=|/=|:='
+      scope: keyword.operator.assignment.zenth
+    - match: '==|!=|<=|>='
+      scope: keyword.operator.comparison.zenth
+    - match: '&&|\|\|'
+      scope: keyword.operator.logical.zenth
+    - match: '[<>]'
+      scope: keyword.operator.comparison.zenth
+    - match: '!'
+      scope: keyword.operator.logical.zenth
+    - match: '='
+      scope: keyword.operator.assignment.zenth
+    - match: '[+\-*/%]'
+      scope: keyword.operator.arithmetic.zenth
+    - match: '[&|]'
+      scope: keyword.operator.bitwise.zenth
+
+  calls:
+    - match: '\b({{ident}})(?=\s*\()'
+      scope: variable.function.zenth
+
+  punctuation:
+    - match: '\{'
+      scope: punctuation.section.block.begin.zenth
+    - match: '\}'
+      scope: punctuation.section.block.end.zenth
+    - match: '\('
+      scope: punctuation.section.parens.begin.zenth
+    - match: '\)'
+      scope: punctuation.section.parens.end.zenth
+    - match: '\['
+      scope: punctuation.section.brackets.begin.zenth
+    - match: '\]'
+      scope: punctuation.section.brackets.end.zenth
+    - match: ','
+      scope: punctuation.separator.comma.zenth
+    - match: ';'
+      scope: punctuation.terminator.statement.zenth
+    - match: ':'
+      scope: punctuation.separator.colon.zenth
+    - match: '\.'
+      scope: punctuation.accessor.dot.zenth

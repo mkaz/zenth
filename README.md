@@ -110,6 +110,16 @@ A Tree-sitter syntax highlighting extension for [Gram](https://gram-editor.com/)
 
 See [`extras/gram/README.md`](extras/gram/README.md) for local development details.
 
+### Sublime Text
+
+A Sublime Text syntax definition package is included in `extras/sublime/`. Copy or symlink it into your Sublime Text `Packages` directory (for example on macOS):
+
+```sh
+cp -r extras/sublime ~/Library/Application\ Support/Sublime\ Text/Packages/Zenth
+```
+
+See [`extras/sublime/README.md`](extras/sublime/README.md) for Linux/Windows paths, `.sublime-package` packaging, and build system details.
+
 ### LLMs
 
 A skill is available at `extras/skill` to provide guidance to your LLM on how to
