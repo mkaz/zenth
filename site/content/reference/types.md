@@ -146,6 +146,9 @@ let rs = Range(0, 20, 3); // with step: [0, 3, 6, 9, 12, 15, 18]
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `.contains(x)` | `Bool` | O(1) bounds check: is `x` within the range? |
+| `.any(pred)` | `Bool` | Returns `true` if `pred(x)` is `true` for any value in the range (short-circuits) |
+| `.all(pred)` | `Bool` | Returns `true` if `pred(x)` is `true` for every value in the range (short-circuits; `true` for empty ranges) |
+| `.find(pred)` | `Tuple(Int, Bool)` | Returns `(val, true)` for the first value where `pred(x)` is `true`, or `(0, false)` if none match |
 
 **Built-ins that work on range objects:**
 
@@ -187,6 +190,24 @@ Println(ri.contains(10)); // true (inclusive end)
 ```
 
 **Note:** `.contains()` is a bounds check, not a sequence membership test. For `Range(0, 10, 3)` (sequence `[0, 3, 6, 9]`), `.contains(5)` returns `true` because 5 is within the bounds `[0, 10)`.
+
+**Predicate methods (`.any()`, `.all()`, `.find()`):**
+
+Range objects support `.any()`, `.all()`, and `.find()` directly without allocating an array, iterating lazily over the actual range sequence and short-circuiting on the first match or mismatch:
+
+```zenth
+Println(Range(1, 10).any(fn(x) x * x == 49));     // true
+Println(Range(0, 10, 2).all(fn(x) x % 2 == 0));   // true
+Println(Rangei(1, 5).any(fn(x) x == 5));          // true (inclusive)
+
+let (val, found) = Range(1, 100).find(fn(x) x * x > 50);
+if found {
+    Println("First square > 50: {val}");          // First square > 50: 8
+}
+
+// Negative step
+let (n, ok) = Range(10, 0, -2).find(fn(x) x < 5); // n == 4, ok == true
+```
 
 ### Arrays
 

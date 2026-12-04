@@ -358,9 +358,14 @@ let yrange = Rangei(0, 50);
 if xrange.contains(x) && yrange.contains(y) {
     Println("in bounds");
 }
+
+// Lazy, short-circuiting predicate methods on Range / Rangei
+Range(1, 10).any(fn(x) x * x == 49);             // true
+Range(0, 10, 2).all(fn(x) x % 2 == 0);           // true
+let (val, found) = Range(1, 100).find(fn(x) x * x > 50);  // (8, true)
 ```
 
-Note: `.contains()` is a bounds check only, not sequence membership.
+Note: `.contains()` is a bounds check only, not sequence membership. `.any()`, `.all()`, and `.find()` iterate over the actual range sequence (respecting step and inclusivity) without allocating an array.
 
 ### Arrays
 
@@ -401,9 +406,12 @@ if numbers.exists(3) {
     Println("found");
 }
 
-// Closures: map and filter
+// Closures: map, filter, any, all, find
 let doubled = numbers.map(fn(x) x * 2);
 let evens = numbers.filter(fn(x) x % 2 == 0);
+let has_big = numbers.any(fn(x) x > 4);          // true (short-circuits; false on empty)
+let all_pos = numbers.all(fn(x) x > 0);          // true (short-circuits; true on empty)
+let (first_even, found) = numbers.find(fn(x) x % 2 == 0);  // Tuple(T, Bool) -> (2, true) or (zero, false)
 
 // Block closure with explicit types
 let processed = numbers.map(fn(x: Int) -> Int {

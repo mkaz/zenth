@@ -664,3 +664,37 @@ func TestRangeSingleArg(t *testing.T) {
 	out := generate(t, src)
 	assertContains(t, out, "ZenthRange{Start: 0, End: 5, Step: 1, Inclusive: false}")
 }
+
+func TestArrayAndRangeAnyAllFindCodegen(t *testing.T) {
+	t.Run("array any only emits zenth_any", func(t *testing.T) {
+		src := `fn main() { let _ = [1, 2, 3].any(fn(x) x > 2); }`
+		out := generate(t, src)
+		assertContains(t, out, "func zenth_any[T any]")
+		assertNotContains(t, out, "func zenth_all[T any]")
+		assertNotContains(t, out, "func zenth_find[T any]")
+	})
+
+	t.Run("array all only emits zenth_all", func(t *testing.T) {
+		src := `fn main() { let _ = [1, 2, 3].all(fn(x) x > 0); }`
+		out := generate(t, src)
+		assertContains(t, out, "func zenth_all[T any]")
+		assertNotContains(t, out, "func zenth_any[T any]")
+		assertNotContains(t, out, "func zenth_find[T any]")
+	})
+
+	t.Run("array find only emits zenth_find", func(t *testing.T) {
+		src := `fn main() { let (v, ok) = [1, 2, 3].find(fn(x) x > 1); Println(Str(v) + Str(ok)); }`
+		out := generate(t, src)
+		assertContains(t, out, "func zenth_find[T any]")
+		assertNotContains(t, out, "func zenth_any[T any]")
+		assertNotContains(t, out, "func zenth_all[T any]")
+	})
+
+	t.Run("range methods emit only used ZenthRange methods", func(t *testing.T) {
+		src := `fn main() { let _ = Range(1, 10).any(fn(x) x == 5); let (v, ok) = Rangei(1, 5).find(fn(x) x == 5); Println(Str(v) + Str(ok)); }`
+		out := generate(t, src)
+		assertContains(t, out, "func (r ZenthRange) Any(f func(int) bool) bool")
+		assertContains(t, out, "func (r ZenthRange) Find(f func(int) bool) []interface{}")
+		assertNotContains(t, out, "func (r ZenthRange) All(f func(int) bool) bool")
+	})
+}

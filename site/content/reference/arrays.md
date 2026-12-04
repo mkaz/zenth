@@ -399,6 +399,80 @@ let processed = numbers.map(fn(x: Int) -> Int {
 });
 ```
 
+## Searching and Testing (`.any()`, `.all()`, `.find()`)
+
+Use `.any()`, `.all()`, and `.find()` with a predicate closure or function (`Fn(T) -> Bool`) to test elements or locate the first match. All three short-circuit as soon as the result is known.
+
+### `.any(predicate)`
+
+Returns `true` if at least one element satisfies the predicate, or `false` otherwise (returns `false` on an empty array):
+
+```zenth
+let nums = [1, 3, 5, 6, 7];
+Println(nums.any(fn(x) x % 2 == 0));   // true
+Println(nums.any(fn(x) x > 10));       // false
+
+let empty: Array(Int) = [];
+Println(empty.any(fn(x) x > 0));       // false
+```
+
+### `.all(predicate)`
+
+Returns `true` if every element satisfies the predicate, or `false` as soon as one element does not (returns `true` on an empty array):
+
+```zenth
+let evens = [2, 4, 6, 8];
+Println(evens.all(fn(x) x % 2 == 0));  // true
+Println(evens.all(fn(x) x < 5));       // false
+
+let empty: Array(Int) = [];
+Println(empty.all(fn(x) x > 0));       // true
+```
+
+### `.find(predicate)`
+
+Returns a `Tuple(T, Bool)` containing the first matching element and `true`, or `(zero_value, false)` if no element matches. Destructure the result with `let (val, found) = ...`:
+
+```zenth
+let nums = [1, 3, 5, 6, 7];
+let (first_big, found) = nums.find(fn(x) x > 4);
+if found {
+    Println("Found: {first_big}");     // Found: 5
+}
+
+let (missing, ok) = nums.find(fn(x) x > 100);
+Println("{missing}, {ok}");            // 0, false
+```
+
+Works with objects, strings, named functions, and pipelines:
+
+```zenth
+obj User {
+    name: Str;
+    age: Int;
+}
+
+fn is_even(x: Int) -> Bool {
+    return x % 2 == 0;
+}
+
+let users = [User(name="Alice", age=25), User(name="Bob", age=35)];
+let (adult, ok) = users.find(fn(u) u.age >= 30);
+if ok {
+    Println(adult.name);               // Bob
+}
+
+// Named function as predicate
+let has_even = [1, 3, 4].any(is_even); // true
+
+// Functional pipelines
+let has_big_square = [1, 2, 3, 4, 5].map(fn(x) x * x).any(fn(x) x > 20);  // true
+let (pair, found) = ["apple", "banana", "cherry"]
+    .enumerate()
+    .find(fn(i, w) i > 0 && w.starts_with("c"));
+// pair.0 == 2, pair.1 == "cherry", found == true
+```
+
 ## Destructuring
 
 Use array destructuring to bind array elements directly to variables. The syntax mirrors slice literals: `let [a, b, c] = expr`:

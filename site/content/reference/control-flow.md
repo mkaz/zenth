@@ -161,6 +161,14 @@ Println(r.contains(99));   // true (bounds check only; 99 is within [0, 100))
 
 Note: `.contains()` performs a bounds check only. For `Range(0, 10, 3)`, `.contains(5)` returns `true` because 5 is within the bounds `[0, 10)`, not because 5 is in the sequence `[0, 3, 6, 9]`.
 
+Range objects also support `.any()`, `.all()`, and `.find()` for expressive, zero-allocation predicate checks over the range sequence:
+
+```zenth
+let has_multiple = Range(1, 20).any(fn(x) x % 7 == 0);        // true
+let all_even = Range(0, 10, 2).all(fn(x) x % 2 == 0);         // true
+let (first, ok) = Rangei(1, 100).find(fn(x) x * x > 50);      // (8, true)
+```
+
 Use `_` to discard the loop variable when you only need the repetition:
 
 ```zenth

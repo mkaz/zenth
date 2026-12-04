@@ -1,0 +1,113 @@
+obj User {
+    name: Str;
+    age: Int;
+}
+
+fn is_even(x: Int) -> Bool {
+    return x % 2 == 0;
+}
+
+fn main() {
+    // Array .any()
+    let nums = [1, 3, 5, 6, 7];
+    Println("arr_any_true=" + Str(nums.any(fn(x) x % 2 == 0)));
+    Println("arr_any_false=" + Str(nums.any(fn(x) x > 10)));
+    Println("arr_any_fn=" + Str(nums.any(is_even)));
+
+    // Array .all()
+    let evens = [2, 4, 6, 8];
+    Println("arr_all_true=" + Str(evens.all(fn(x) x % 2 == 0)));
+    Println("arr_all_false=" + Str(nums.all(fn(x) x % 2 == 1)));
+    Println("arr_all_fn=" + Str(evens.all(is_even)));
+
+    // Array .find()
+    let (v1, ok1) = nums.find(fn(x) x > 4);
+    Println("arr_find_hit=" + Str(v1) + "," + Str(ok1));
+    let (v2, ok2) = nums.find(fn(x) x > 100);
+    Println("arr_find_miss=" + Str(v2) + "," + Str(ok2));
+    let (v3, ok3) = nums.find(is_even);
+    Println("arr_find_fn=" + Str(v3) + "," + Str(ok3));
+
+    // Empty array semantics
+    let empty: Array(Int) = [];
+    Println("empty_any=" + Str(empty.any(fn(x) x > 0)));
+    Println("empty_all=" + Str(empty.all(fn(x) x > 0)));
+    let (ev, eok) = empty.find(fn(x) x > 0);
+    Println("empty_find=" + Str(ev) + "," + Str(eok));
+
+    // Array of Str and Obj
+    let words = ["apple", "banana", "cherry"];
+    let (w, wok) = words.find(fn(s) s.starts_with("b"));
+    Println("str_find=" + w + "," + Str(wok));
+
+    let users = [User(name="Alice", age=25), User(name="Bob", age=35)];
+    Println("obj_any=" + Str(users.any(fn(u) u.age >= 30)));
+    Println("obj_all=" + Str(users.all(fn(u) u.age >= 18)));
+    let (u, uok) = users.find(fn(u) u.age > 30);
+    Println("obj_find=" + u.name + "," + Str(uok));
+    let (_, umiss) = users.find(fn(u) u.age > 50);
+    Println("obj_find_miss=" + Str(umiss));
+
+    // Tuple destructuring with enumerate()
+    Println("enum_any=" + Str(words.enumerate().any(fn(i, w) i == 2 && w == "cherry")));
+    Println("enum_all=" + Str(words.enumerate().all(fn(i, w) i >= 0 && Len(w) > 0)));
+    let (pair, pok) = words.enumerate().find(fn(i, w) i > 0 && w.starts_with("c"));
+    Println("enum_find=" + Str(pair.0) + ":" + pair.1 + "," + Str(pok));
+
+    // Pipeline chaining
+    let pipe_ok = [1, 2, 3, 4, 5].map(fn(x) x * x).any(fn(x) x == 16);
+    Println("pipe_any=" + Str(pipe_ok));
+    let (pf, pfok) = [1, 2, 3, 4, 5].filter(fn(x) x % 2 == 1).find(fn(x) x > 2);
+    Println("pipe_find=" + Str(pf) + "," + Str(pfok));
+
+    // Short-circuiting check on Array
+    var arr_checks = 0;
+    let sc_any = [1, 2, 3, 4, 5].any(fn(x: Int) -> Bool {
+        arr_checks += 1;
+        return x == 2;
+    });
+    Println("sc_arr_any=" + Str(sc_any) + "," + Str(arr_checks));
+
+    var arr_all_checks = 0;
+    let sc_all = [2, 4, 5, 6, 8].all(fn(x: Int) -> Bool {
+        arr_all_checks += 1;
+        return x % 2 == 0;
+    });
+    Println("sc_arr_all=" + Str(sc_all) + "," + Str(arr_all_checks));
+
+    // Range .any(), .all(), .find()
+    Println("range_any_true=" + Str(Range(5).any(fn(x) x == 4)));
+    Println("range_any_false=" + Str(Range(5).any(fn(x) x == 5)));
+    Println("rangei_any_true=" + Str(Rangei(1, 5).any(fn(x) x == 5)));
+
+    Println("range_all_true=" + Str(Range(0, 10, 2).all(is_even)));
+    Println("range_all_false=" + Str(Range(0, 5).all(is_even)));
+    Println("rangei_all_true=" + Str(Rangei(2, 10, 2).all(is_even)));
+
+    let (rf1, rfok1) = Range(1, 100).find(fn(x) x * x > 50);
+    Println("range_find_hit=" + Str(rf1) + "," + Str(rfok1));
+    let (rf2, rfok2) = Range(1, 5).find(fn(x) x > 10);
+    Println("range_find_miss=" + Str(rf2) + "," + Str(rfok2));
+    let (rf3, rfok3) = Rangei(1, 5).find(fn(x) x == 5);
+    Println("rangei_find_end=" + Str(rf3) + "," + Str(rfok3));
+
+    // Negative step ranges
+    let (rneg, rneg_ok) = Range(10, 0, -2).find(fn(x) x < 5);
+    Println("range_neg_find=" + Str(rneg) + "," + Str(rneg_ok));
+    Println("range_neg_all=" + Str(Rangei(10, 2, -2).all(is_even)));
+
+    // Empty ranges
+    let empty_r = Range(5, 5);
+    Println("empty_range_any=" + Str(empty_r.any(fn(x) x == 5)));
+    Println("empty_range_all=" + Str(empty_r.all(fn(x) x > 100)));
+    let (erf, erfok) = empty_r.find(fn(x) true);
+    Println("empty_range_find=" + Str(erf) + "," + Str(erfok));
+
+    // Short-circuiting check on Range
+    var range_checks = 0;
+    let (sc_rf, sc_rok) = Range(1, 1000).find(fn(x: Int) -> Bool {
+        range_checks += 1;
+        return x == 3;
+    });
+    Println("sc_range_find=" + Str(sc_rf) + "," + Str(sc_rok) + "," + Str(range_checks));
+}

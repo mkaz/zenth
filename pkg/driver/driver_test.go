@@ -784,6 +784,50 @@ func TestBuildAndRun(t *testing.T) {
 				"filtered_non_empty=false",
 			},
 		},
+		{
+			file: "any_all_find.zn",
+			contains: []string{
+				"arr_any_true=true",
+				"arr_any_false=false",
+				"arr_any_fn=true",
+				"arr_all_true=true",
+				"arr_all_false=false",
+				"arr_all_fn=true",
+				"arr_find_hit=5,true",
+				"arr_find_miss=0,false",
+				"arr_find_fn=6,true",
+				"empty_any=false",
+				"empty_all=true",
+				"empty_find=0,false",
+				"str_find=banana,true",
+				"obj_any=true",
+				"obj_all=true",
+				"obj_find=Bob,true",
+				"obj_find_miss=false",
+				"enum_any=true",
+				"enum_all=true",
+				"enum_find=2:cherry,true",
+				"pipe_any=true",
+				"pipe_find=3,true",
+				"sc_arr_any=true,2",
+				"sc_arr_all=false,3",
+				"range_any_true=true",
+				"range_any_false=false",
+				"rangei_any_true=true",
+				"range_all_true=true",
+				"range_all_false=false",
+				"rangei_all_true=true",
+				"range_find_hit=8,true",
+				"range_find_miss=0,false",
+				"rangei_find_end=5,true",
+				"range_neg_find=4,true",
+				"range_neg_all=true",
+				"empty_range_any=false",
+				"empty_range_all=true",
+				"empty_range_find=0,false",
+				"sc_range_find=3,true,3",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1226,6 +1270,22 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/sign_bad_args.zn",
 			errMsg: "sign() takes no arguments, got 1",
+		},
+		{
+			file:   "errors/any_bad_return.zn",
+			errMsg: "any() closure must return Bool, got Int",
+		},
+		{
+			file:   "errors/all_bad_arg.zn",
+			errMsg: "all() argument must be a closure or function",
+		},
+		{
+			file:   "errors/range_find_bad_return.zn",
+			errMsg: "find() closure must return Bool, got Int",
+		},
+		{
+			file:   "errors/find_wrong_arity.zn",
+			errMsg: "find() takes exactly 1 argument, got 0",
 		},
 	}
 

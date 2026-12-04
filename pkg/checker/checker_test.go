@@ -884,3 +884,54 @@ fn main() {
 		t.Fatalf("expected error to appear once, got %d occurrences\n%s", got, msg)
 	}
 }
+
+func TestArrayAndRangeAnyAllFind(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"array any closure", `fn main() { let ok: Bool = [1, 2, 3].any(fn(x) x > 2); }`},
+		{"array all closure", `fn main() { let ok: Bool = [1, 2, 3].all(fn(x) x > 0); }`},
+		{"array find destructure", `fn main() { let (v, ok) = [1, 2, 3].find(fn(x) x > 1); let _: Int = v; let _: Bool = ok; }`},
+		{"array find tuple field", `fn main() { let res = ["a", "b"].find(fn(s) s == "b"); let _: Str = res.0; let _: Bool = res.1; }`},
+		{"array enumerate find", `fn main() { let (pair, ok) = ["a", "b"].enumerate().find(fn(i, s) i == 1 && s == "b"); let _: Int = pair.0; let _: Str = pair.1; let _: Bool = ok; }`},
+		{"range any", `fn main() { let ok: Bool = Range(10).any(fn(x) x == 5); }`},
+		{"rangei all", `fn main() { let ok: Bool = Rangei(1, 5).all(fn(x) x > 0); }`},
+		{"range find", `fn main() { let (v, ok) = Range(1, 10).find(fn(x) x * x > 20); let _: Int = v; let _: Bool = ok; }`},
+		{"function value predicate", `fn pos(x: Int) -> Bool { return x > 0; } fn main() { let a = [1, 2].all(pos); let b = Range(1, 5).any(pos); let (v, ok) = Range(1, 5).find(pos); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"array any non-bool closure", `fn main() { let _ = [1, 2].any(fn(x) x + 1); }`, "any() closure must return Bool, got Int"},
+		{"array all non-bool closure", `fn main() { let _ = [1, 2].all(fn(x) "yes"); }`, "all() closure must return Bool, got Str"},
+		{"array find wrong closure param count", `fn main() { let _ = [1, 2].find(fn(a, b) a == b); }`, "find() closure must take exactly 1 parameter, got 2"},
+		{"array any wrong closure param type", `fn main() { let _ = [1, 2].any(fn(s: Str) s == "a"); }`, "any() closure parameter type Str does not match element type Int"},
+		{"array all wrong func param type", `fn is_a(s: Str) -> Bool { return s == "a"; } fn main() { let _ = [1, 2].all(is_a); }`, "all() function parameter type Str does not match element type Int"},
+		{"array find wrong func return type", `fn dbl(x: Int) -> Int { return x * 2; } fn main() { let _ = [1, 2].find(dbl); }`, "find() function must return Bool, got Int"},
+		{"range any non-func arg", `fn main() { let _ = Range(5).any(123); }`, "any() argument must be a closure or function"},
+		{"range all wrong arity", `fn main() { let _ = Range(5).all(); }`, "all() takes exactly 1 argument, got 0"},
+		{"range find non-bool closure", `fn main() { let _ = Range(5).find(fn(x) x); }`, "find() closure must return Bool, got Int"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}

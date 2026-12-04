@@ -1572,6 +1572,18 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				c.errorf(e.Args[0].Pos(), "filter() argument must be a closure or function")
 				return sliceType
+			case "any":
+				c.checkPredicateArg(e, "any", sliceType.Elem)
+				e.SliceMethod = true
+				return TypeBool
+			case "all":
+				c.checkPredicateArg(e, "all", sliceType.Elem)
+				e.SliceMethod = true
+				return TypeBool
+			case "find":
+				c.checkPredicateArg(e, "find", sliceType.Elem)
+				e.SliceMethod = true
+				return &TupleType{Elems: []ZType{sliceType.Elem, TypeBool}}
 			case "to_int":
 				if len(e.Args) != 0 {
 					c.errorf(e.Pos(), "to_int() takes no arguments, got %d", len(e.Args))
@@ -1931,6 +1943,18 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.RangeMethod = true
 				return TypeBool
+			case "any":
+				c.checkPredicateArg(e, "any", TypeInt)
+				e.RangeMethod = true
+				return TypeBool
+			case "all":
+				c.checkPredicateArg(e, "all", TypeInt)
+				e.RangeMethod = true
+				return TypeBool
+			case "find":
+				c.checkPredicateArg(e, "find", TypeInt)
+				e.RangeMethod = true
+				return &TupleType{Elems: []ZType{TypeInt, TypeBool}}
 			default:
 				c.errorf(e.Pos(), "range has no method %q", field.Field)
 				for _, arg := range e.Args {
@@ -3713,6 +3737,59 @@ func (c *Checker) checkClosureExprTuple(e *ast.ClosureExpr, tt *TupleType) ZType
 	e.TupleDestructGoTypes = goTypes
 
 	return &FuncType{Params: paramTypes, Returns: retType}
+}
+
+// checkPredicateArg validates the single predicate argument for .any(), .all(), and .find()
+// on Array and Range. Accepts a closure (with optional tuple destructuring for tuple elements)
+// or a function value taking one element and returning Bool.
+func (c *Checker) checkPredicateArg(e *ast.CallExpr, methodName string, elemType ZType) {
+	if len(e.Args) != 1 {
+		c.errorf(e.Pos(), "%s() takes exactly 1 argument, got %d", methodName, len(e.Args))
+		for _, arg := range e.Args {
+			c.checkNode(arg)
+		}
+		return
+	}
+	if closure, ok := e.Args[0].(*ast.ClosureExpr); ok {
+		// Multi-param closure on tuple array: destructure
+		if tt, ok := elemType.(*TupleType); ok && len(closure.Params) == len(tt.Elems) && len(closure.Params) > 1 {
+			closureType := c.checkClosureExprTuple(closure, tt)
+			if ft, ok := closureType.(*FuncType); ok {
+				if !ft.Returns.Equals(TypeBool) {
+					c.errorf(e.Args[0].Pos(), "%s() closure must return Bool, got %s", methodName, ft.Returns)
+				}
+			}
+			return
+		}
+		if len(closure.Params) != 1 {
+			c.errorf(e.Args[0].Pos(), "%s() closure must take exactly 1 parameter, got %d", methodName, len(closure.Params))
+			return
+		}
+		closureType := c.checkClosureExpr(closure, elemType)
+		if ft, ok := closureType.(*FuncType); ok {
+			if !ft.Params[0].Equals(elemType) {
+				c.errorf(e.Args[0].Pos(), "%s() closure parameter type %s does not match element type %s", methodName, ft.Params[0], elemType)
+			}
+			if !ft.Returns.Equals(TypeBool) {
+				c.errorf(e.Args[0].Pos(), "%s() closure must return Bool, got %s", methodName, ft.Returns)
+			}
+		}
+		return
+	}
+	// Accept any expression that resolves to a compatible FuncType
+	argType := c.checkNode(e.Args[0])
+	if ft, ok := argType.(*FuncType); ok {
+		if len(ft.Params) != 1 {
+			c.errorf(e.Args[0].Pos(), "%s() function must take exactly 1 parameter, got %d", methodName, len(ft.Params))
+		} else if !ft.Params[0].Equals(elemType) {
+			c.errorf(e.Args[0].Pos(), "%s() function parameter type %s does not match element type %s", methodName, ft.Params[0], elemType)
+		}
+		if !ft.Returns.Equals(TypeBool) {
+			c.errorf(e.Args[0].Pos(), "%s() function must return Bool, got %s", methodName, ft.Returns)
+		}
+		return
+	}
+	c.errorf(e.Args[0].Pos(), "%s() argument must be a closure or function", methodName)
 }
 
 func (c *Checker) checkIfExpr(e *ast.IfExpr) ZType {

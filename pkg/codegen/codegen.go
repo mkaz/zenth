@@ -22,6 +22,9 @@ type Generator struct {
 	needsRange                    bool
 	needsRangei                   bool
 	needsRangeObj                 bool
+	needsRangeAny                 bool
+	needsRangeAll                 bool
+	needsRangeFind                bool
 	needsPop                      bool
 	needsAdd                      bool
 	needsPush                     bool
@@ -38,6 +41,9 @@ type Generator struct {
 	needsStrLines                 bool
 	needsMap                      bool
 	needsFilter                   bool
+	needsAny                      bool
+	needsAll                      bool
+	needsFind                     bool
 	needsSplitOnce                bool
 	needsAbsInt                   bool
 	needsMinInt                   bool
@@ -314,6 +320,54 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\td := r.Start - r.End")
 		g.writeln("\tif !r.Inclusive { return (d-1)/(-r.Step) + 1 }")
 		g.writeln("\treturn d/(-r.Step) + 1")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsRangeAny {
+		g.writeln("func (r ZenthRange) Any(f func(int) bool) bool {")
+		g.writeln("\tif r.Step == 0 { return false }")
+		g.writeln("\tif r.Step > 0 {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x <= r.End) || (!r.Inclusive && x < r.End); x += r.Step {")
+		g.writeln("\t\t\tif f(x) { return true }")
+		g.writeln("\t\t}")
+		g.writeln("\t} else {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x >= r.End) || (!r.Inclusive && x > r.End); x += r.Step {")
+		g.writeln("\t\t\tif f(x) { return true }")
+		g.writeln("\t\t}")
+		g.writeln("\t}")
+		g.writeln("\treturn false")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsRangeAll {
+		g.writeln("func (r ZenthRange) All(f func(int) bool) bool {")
+		g.writeln("\tif r.Step == 0 { return true }")
+		g.writeln("\tif r.Step > 0 {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x <= r.End) || (!r.Inclusive && x < r.End); x += r.Step {")
+		g.writeln("\t\t\tif !f(x) { return false }")
+		g.writeln("\t\t}")
+		g.writeln("\t} else {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x >= r.End) || (!r.Inclusive && x > r.End); x += r.Step {")
+		g.writeln("\t\t\tif !f(x) { return false }")
+		g.writeln("\t\t}")
+		g.writeln("\t}")
+		g.writeln("\treturn true")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsRangeFind {
+		g.writeln("func (r ZenthRange) Find(f func(int) bool) []interface{} {")
+		g.writeln("\tif r.Step == 0 { return []interface{}{0, false} }")
+		g.writeln("\tif r.Step > 0 {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x <= r.End) || (!r.Inclusive && x < r.End); x += r.Step {")
+		g.writeln("\t\t\tif f(x) { return []interface{}{x, true} }")
+		g.writeln("\t\t}")
+		g.writeln("\t} else {")
+		g.writeln("\t\tfor x := r.Start; (r.Inclusive && x >= r.End) || (!r.Inclusive && x > r.End); x += r.Step {")
+		g.writeln("\t\t\tif f(x) { return []interface{}{x, true} }")
+		g.writeln("\t\t}")
+		g.writeln("\t}")
+		g.writeln("\treturn []interface{}{0, false}")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -736,6 +790,28 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\tvar r []T")
 		g.writeln("\tfor _, v := range s { if f(v) { r = append(r, v) } }")
 		g.writeln("\treturn r")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsAny {
+		g.writeln("func zenth_any[T any](s []T, f func(T) bool) bool {")
+		g.writeln("\tfor _, v := range s { if f(v) { return true } }")
+		g.writeln("\treturn false")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsAll {
+		g.writeln("func zenth_all[T any](s []T, f func(T) bool) bool {")
+		g.writeln("\tfor _, v := range s { if !f(v) { return false } }")
+		g.writeln("\treturn true")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsFind {
+		g.writeln("func zenth_find[T any](s []T, f func(T) bool) []interface{} {")
+		g.writeln("\tfor _, v := range s { if f(v) { return []interface{}{v, true} } }")
+		g.writeln("\tvar zero T")
+		g.writeln("\treturn []interface{}{zero, false}")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -3193,6 +3269,39 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				}
 				g.write(")")
 				return
+			case "any":
+				g.needsRangeObj = true
+				g.needsRangeAny = true
+				g.write("(")
+				g.genExpr(field.Object)
+				g.write(").Any(")
+				if len(c.Args) == 1 {
+					g.genExpr(c.Args[0])
+				}
+				g.write(")")
+				return
+			case "all":
+				g.needsRangeObj = true
+				g.needsRangeAll = true
+				g.write("(")
+				g.genExpr(field.Object)
+				g.write(").All(")
+				if len(c.Args) == 1 {
+					g.genExpr(c.Args[0])
+				}
+				g.write(")")
+				return
+			case "find":
+				g.needsRangeObj = true
+				g.needsRangeFind = true
+				g.write("(")
+				g.genExpr(field.Object)
+				g.write(").Find(")
+				if len(c.Args) == 1 {
+					g.genExpr(c.Args[0])
+				}
+				g.write(")")
+				return
 			}
 		}
 	}
@@ -3369,6 +3478,30 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			case "filter":
 				g.needsFilter = true
 				g.write("zenth_filter(")
+				g.genExpr(field.Object)
+				g.write(", ")
+				g.genExpr(c.Args[0])
+				g.write(")")
+				return
+			case "any":
+				g.needsAny = true
+				g.write("zenth_any(")
+				g.genExpr(field.Object)
+				g.write(", ")
+				g.genExpr(c.Args[0])
+				g.write(")")
+				return
+			case "all":
+				g.needsAll = true
+				g.write("zenth_all(")
+				g.genExpr(field.Object)
+				g.write(", ")
+				g.genExpr(c.Args[0])
+				g.write(")")
+				return
+			case "find":
+				g.needsFind = true
+				g.write("zenth_find(")
 				g.genExpr(field.Object)
 				g.write(", ")
 				g.genExpr(c.Args[0])
