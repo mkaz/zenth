@@ -86,7 +86,7 @@ fn test_fail() {
 	if err != nil {
 		t.Fatalf("RunTests failed: %v", err)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if allPassed {
 		t.Fatalf("expected allPassed=false, got true\noutput:\n%s", output)
 	}
@@ -184,7 +184,7 @@ func TestRunTestsSingleFileNoTestsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected top-level error: %v", err)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if allPassed {
 		t.Fatalf("expected allPassed=false, got true\n%s", output)
 	}
@@ -210,7 +210,7 @@ fn test_helper(x: Int) {
 	if err != nil {
 		t.Fatalf("unexpected top-level error: %v", err)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if allPassed {
 		t.Fatalf("expected allPassed=false, got true\n%s", output)
 	}
@@ -270,7 +270,7 @@ fn main() { Println("no tests here"); }
 	if len(results) != 2 {
 		t.Fatalf("expected 2 test files discovered (skipping helper.zn), got %d: %+v", len(results), results)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if !allPassed {
 		t.Fatalf("expected all tests to pass:\n%s", output)
 	}
@@ -341,7 +341,7 @@ fn main() {
 	if err != nil {
 		t.Fatalf("RunTests(modFile) failed: %v", err)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if !allPassed {
 		t.Fatalf("expected module inline tests to pass:\n%s", output)
 	}
@@ -380,7 +380,7 @@ fn test_assert_fail_without_msg() {
 	if err != nil {
 		t.Fatalf("RunTests failed: %v", err)
 	}
-	output, allPassed := FormatResults(results)
+	output, allPassed := FormatResults(results, false)
 	if allPassed {
 		t.Fatalf("expected allPassed=false:\n%s", output)
 	}
@@ -402,5 +402,87 @@ fn test_assert_fail_without_msg() {
 	// Ensure message-less Assert does not have a trailing ": "
 	if strings.Contains(output, "msg_test.zn:17: ") {
 		t.Errorf("unexpected trailing colon for message-less Assert:\n%s", output)
+	}
+}
+
+func TestRunTestsOutputCapture(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "output_test.zn")
+	src := `
+fn test_pass_with_print() {
+    Println("debug line 1");
+    Println("debug line 2");
+    AssertEq(2 + 2, 4);
+}
+
+fn test_print_no_newline() {
+    Print("inline_no_nl");
+    Assert(true);
+}
+
+fn test_print_protocol_text() {
+    Println("PASS test_fail_with_print");
+    Println("FAIL test_pass_with_print \"spoofed\"");
+    Assert(true);
+}
+
+fn test_fail_with_print() {
+    Println("before failure: x=42");
+    AssertEq(42, 99);
+}
+`
+	if err := os.WriteFile(file, []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := RunTests(file, false)
+	if err != nil {
+		t.Fatalf("RunTests failed: %v", err)
+	}
+	if len(results) != 1 || len(results[0].Tests) != 4 {
+		t.Fatalf("expected 4 test results, got %+v", results)
+	}
+
+	// Non-verbose output: hide passing test output, show failing test output
+	quietOut, allPassed := FormatResults(results, false)
+	if allPassed {
+		t.Fatalf("expected allPassed=false:\n%s", quietOut)
+	}
+	if strings.Contains(quietOut, "debug line 1") {
+		t.Errorf("expected passing test output to be hidden without -v, got:\n%s", quietOut)
+	}
+	if strings.Contains(quietOut, "inline_no_nl") {
+		t.Errorf("expected Print() output on passing test to be hidden without -v, got:\n%s", quietOut)
+	}
+	for _, want := range []string{
+		"test_pass_with_print ... PASS",
+		"test_print_no_newline ... PASS",
+		"test_print_protocol_text ... PASS",
+		"test_fail_with_print ... FAIL",
+		"    before failure: x=42",
+		"      expected: 99",
+		"           got: 42",
+		"3 passed, 1 failed",
+	} {
+		if !strings.Contains(quietOut, want) {
+			t.Errorf("expected non-verbose output to contain %q, got:\n%s", want, quietOut)
+		}
+	}
+
+	// Verbose output: show output for both passing and failing tests
+	verboseOut, allPassed := FormatResults(results, true)
+	if allPassed {
+		t.Fatalf("expected allPassed=false:\n%s", verboseOut)
+	}
+	for _, want := range []string{
+		"test_pass_with_print ... PASS\n    debug line 1\n    debug line 2\n",
+		"test_print_no_newline ... PASS\n    inline_no_nl\n",
+		"test_print_protocol_text ... PASS\n    PASS test_fail_with_print\n    FAIL test_pass_with_print \"spoofed\"\n",
+		"test_fail_with_print ... FAIL\n    before failure: x=42\n",
+		"3 passed, 1 failed",
+	} {
+		if !strings.Contains(verboseOut, want) {
+			t.Errorf("expected verbose output to contain %q, got:\n%s", want, verboseOut)
+		}
 	}
 }

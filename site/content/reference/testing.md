@@ -142,7 +142,71 @@ zenth test tests/math_test.zn
 zenth test calc.zn
 ```
 
+Show `Print` / `Println` output from all tests (including passing tests) with `-v` or `--verbose`:
+
+```sh
+zenth test -v
+zenth test -v tests/math_test.zn
+zenth test --verbose calc.zn
+```
+
 If you run `zenth test` directly on a single `.zn` file that contains no `test_*` functions, it reports an error and exits with status `1`.
+
+## Debugging Tests and Capturing Output
+
+Each test captures any output written with `Print` or `Println` (including output from imported modules):
+
+- **Default (`zenth test`)**: Output from **passing** tests is hidden to keep test runs clean. Output from **failing** tests is always displayed right above the assertion failure message.
+- **Verbose (`zenth test -v` / `zenth test --verbose`)**: Output from **all** tests (both passing and failing) is displayed under each test result.
+
+```zenth
+// tests/debug_test.zn
+
+fn double(n: Int) -> Int {
+    return n * 2;
+}
+
+fn test_double_ok() {
+    let result = double(4);
+    Println("double(4) = {result}");
+    AssertEq(result, 8);
+}
+
+fn test_double_fail() {
+    let result = double(4);
+    Println("computed result = {result}");
+    AssertEq(result, 10);
+}
+```
+
+Running `zenth test tests/debug_test.zn` shows output only for the failing test:
+
+```
+tests/debug_test.zn
+  test_double_ok ... PASS
+  test_double_fail ... FAIL
+    computed result = 8
+    assert_eq failed at tests/debug_test.zn:16
+      expected: 10
+           got: 8
+
+1 passed, 1 failed
+```
+
+Running `zenth test -v tests/debug_test.zn` shows output for every test:
+
+```
+tests/debug_test.zn
+  test_double_ok ... PASS
+    double(4) = 8
+  test_double_fail ... FAIL
+    computed result = 8
+    assert_eq failed at tests/debug_test.zn:16
+      expected: 10
+           got: 8
+
+1 passed, 1 failed
+```
 
 ## Output Format
 

@@ -310,7 +310,7 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.imports["os"] = ""
 	}
 
-	var testFmtPkg, testOsPkg string
+	var testFmtPkg, testOsPkg, testIoPkg string
 	if g.TestMode && len(g.TestFunctions) > 0 {
 		testFmtPkg = "fmt"
 		if alias, exists := g.imports["fmt"]; !exists {
@@ -323,6 +323,14 @@ func (g *Generator) Generate(prog *ast.Program) string {
 			g.imports["os"] = ""
 		} else if alias != "" {
 			testOsPkg = alias
+		}
+		testIoPkg = "_zio"
+		if alias, exists := g.imports["io"]; !exists {
+			g.imports["io"] = "_zio"
+		} else if alias != "" {
+			testIoPkg = alias
+		} else {
+			testIoPkg = "io"
 		}
 	}
 
@@ -1439,33 +1447,69 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	g.buf.WriteString(body.String())
 
 	if g.TestMode && len(g.TestFunctions) > 0 {
-		g.writeTestMain(testFmtPkg, testOsPkg)
+		g.writeTestMain(testFmtPkg, testOsPkg, testIoPkg)
 	}
 
 	return g.buf.String()
 }
 
-func (g *Generator) writeTestMain(fmtPkg, osPkg string) {
+func (g *Generator) writeTestMain(fmtPkg, osPkg, ioPkg string) {
 	g.writeln("")
 	g.writeln("func main() {")
-	g.writeln("\tpassed := 0")
-	g.writeln("\tfailed := 0")
+	g.writeln("\t_zpassed := 0")
+	g.writeln("\t_zfailed := 0")
+	g.writef("\t_zorigStdout := %s.Stdout\n", osPkg)
+	g.writef("\t_zorigStderr := %s.Stderr\n", osPkg)
+	g.writeln("\t_ztests := []struct {")
+	g.writeln("\t\tname string")
+	g.writeln("\t\tfn   func()")
+	g.writeln("\t}{")
 	for _, name := range g.TestFunctions {
-		g.writeln("\tfunc() {")
-		g.writeln("\t\tdefer func() {")
-		g.writeln("\t\t\tif r := recover(); r != nil {")
-		g.writef("\t\t\t\t%s.Printf(\"FAIL %s %%q\\n\", %s.Sprint(r))\n", fmtPkg, name, fmtPkg)
-		g.writeln("\t\t\t\tfailed++")
-		g.writeln("\t\t\t} else {")
-		g.writef("\t\t\t\t%s.Println(\"PASS %s\")\n", fmtPkg, name)
-		g.writeln("\t\t\t\tpassed++")
-		g.writeln("\t\t\t}")
-		g.writeln("\t\t}()")
-		g.writef("\t\t%s()\n", name)
-		g.writeln("\t}()")
+		g.writef("\t\t{%q, %s},\n", name, name)
 	}
-	g.writef("\t%s.Printf(\"%%d passed, %%d failed\\n\", passed, failed)\n", fmtPkg)
-	g.writef("\tif failed > 0 { %s.Exit(1) }\n", osPkg)
+	g.writeln("\t}")
+	g.writeln("\tfor _, _ztc := range _ztests {")
+	g.writef("\t\t_zr, _zw, _zerr := %s.Pipe()\n", osPkg)
+	g.writeln("\t\tvar _zoutCh chan string")
+	g.writeln("\t\tif _zerr == nil {")
+	g.writef("\t\t\t%s.Stdout = _zw\n", osPkg)
+	g.writef("\t\t\t%s.Stderr = _zw\n", osPkg)
+	g.writeln("\t\t\t_zoutCh = make(chan string, 1)")
+	g.writeln("\t\t\tgo func() {")
+	g.writef("\t\t\t\t_zb, _ := %s.ReadAll(_zr)\n", ioPkg)
+	g.writeln("\t\t\t\t_zoutCh <- string(_zb)")
+	g.writeln("\t\t\t}()")
+	g.writeln("\t\t}")
+	g.writeln("\t\tvar _zfail any")
+	g.writeln("\t\tfunc() {")
+	g.writeln("\t\t\tdefer func() {")
+	g.writeln("\t\t\t\tif _zrec := recover(); _zrec != nil {")
+	g.writeln("\t\t\t\t\t_zfail = _zrec")
+	g.writeln("\t\t\t\t}")
+	g.writeln("\t\t\t}()")
+	g.writeln("\t\t\t_ztc.fn()")
+	g.writeln("\t\t}()")
+	g.writeln("\t\tvar _zcaptured string")
+	g.writeln("\t\tif _zerr == nil {")
+	g.writef("\t\t\t%s.Stdout = _zorigStdout\n", osPkg)
+	g.writef("\t\t\t%s.Stderr = _zorigStderr\n", osPkg)
+	g.writeln("\t\t\t_zw.Close()")
+	g.writeln("\t\t\t_zcaptured = <-_zoutCh")
+	g.writeln("\t\t\t_zr.Close()")
+	g.writeln("\t\t}")
+	g.writeln("\t\tif _zcaptured != \"\" {")
+	g.writef("\t\t\t%s.Fprintf(_zorigStdout, \"OUTPUT %%s %%q\\n\", _ztc.name, _zcaptured)\n", fmtPkg)
+	g.writeln("\t\t}")
+	g.writeln("\t\tif _zfail != nil {")
+	g.writef("\t\t\t%s.Fprintf(_zorigStdout, \"FAIL %%s %%q\\n\", _ztc.name, %s.Sprint(_zfail))\n", fmtPkg, fmtPkg)
+	g.writeln("\t\t\t_zfailed++")
+	g.writeln("\t\t} else {")
+	g.writef("\t\t\t%s.Fprintf(_zorigStdout, \"PASS %%s\\n\", _ztc.name)\n", fmtPkg)
+	g.writeln("\t\t\t_zpassed++")
+	g.writeln("\t\t}")
+	g.writeln("\t}")
+	g.writef("\t%s.Fprintf(_zorigStdout, \"%%d passed, %%d failed\\n\", _zpassed, _zfailed)\n", fmtPkg)
+	g.writef("\tif _zfailed > 0 { %s.Exit(1) }\n", osPkg)
 	g.writeln("}")
 }
 

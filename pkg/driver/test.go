@@ -27,6 +27,7 @@ type SingleTest struct {
 	Name   string
 	Passed bool
 	Error  string // failure message (empty if passed)
+	Output string // captured stdout/stderr output from the test
 }
 
 // RunTests discovers and runs test files, returning results.
@@ -275,10 +276,20 @@ func runTestFile(file string, verbose bool) TestResult {
 // parseTestOutput reads the structured output from the test binary.
 func parseTestOutput(output string, testNames []string) []SingleTest {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
-	lineMap := make(map[string]string) // testname -> full line
+	lineMap := make(map[string]string)   // testname -> full PASS/FAIL line
+	outputMap := make(map[string]string) // testname -> captured output
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "PASS ") || strings.HasPrefix(line, "FAIL ") {
+		if strings.HasPrefix(line, "OUTPUT ") {
+			parts := strings.SplitN(line, " ", 3)
+			if len(parts) == 3 {
+				if unquoted, err := strconv.Unquote(parts[2]); err == nil {
+					outputMap[parts[1]] = unquoted
+				} else {
+					outputMap[parts[1]] = parts[2]
+				}
+			}
+		} else if strings.HasPrefix(line, "PASS ") || strings.HasPrefix(line, "FAIL ") {
 			parts := strings.SplitN(line, " ", 3)
 			if len(parts) >= 2 {
 				lineMap[parts[1]] = line
@@ -290,24 +301,38 @@ func parseTestOutput(output string, testNames []string) []SingleTest {
 	for _, name := range testNames {
 		line, ok := lineMap[name]
 		if !ok {
-			tests = append(tests, SingleTest{Name: name, Passed: false, Error: "no output (possible crash)"})
+			tests = append(tests, SingleTest{Name: name, Passed: false, Error: "no output (possible crash)", Output: outputMap[name]})
 			continue
 		}
 		if strings.HasPrefix(line, "PASS") {
-			tests = append(tests, SingleTest{Name: name, Passed: true})
+			tests = append(tests, SingleTest{Name: name, Passed: true, Output: outputMap[name]})
 		} else {
 			msg := strings.TrimPrefix(line, "FAIL "+name+" ")
 			if unquoted, err := strconv.Unquote(msg); err == nil {
 				msg = unquoted
 			}
-			tests = append(tests, SingleTest{Name: name, Passed: false, Error: msg})
+			tests = append(tests, SingleTest{Name: name, Passed: false, Error: msg, Output: outputMap[name]})
 		}
 	}
 	return tests
 }
 
+// writeIndentedOutput writes captured test output with 4-space indentation per line.
+func writeIndentedOutput(b *strings.Builder, out string) {
+	normalized := strings.ReplaceAll(out, "\r\n", "\n")
+	normalized = strings.TrimSuffix(normalized, "\n")
+	for _, line := range strings.Split(normalized, "\n") {
+		if line == "" {
+			b.WriteString("\n")
+		} else {
+			b.WriteString(fmt.Sprintf("    %s\n", line))
+		}
+	}
+}
+
 // FormatResults formats test results for display.
-func FormatResults(results []TestResult) (output string, allPassed bool) {
+// Captured output is always shown for failing tests, and shown for passing tests when verbose is true.
+func FormatResults(results []TestResult, verbose bool) (output string, allPassed bool) {
 	var b strings.Builder
 	totalPassed := 0
 	totalFailed := 0
@@ -322,9 +347,15 @@ func FormatResults(results []TestResult) (output string, allPassed bool) {
 		for _, t := range r.Tests {
 			if t.Passed {
 				b.WriteString(fmt.Sprintf("  %s ... PASS\n", t.Name))
+				if verbose && t.Output != "" {
+					writeIndentedOutput(&b, t.Output)
+				}
 				totalPassed++
 			} else {
 				b.WriteString(fmt.Sprintf("  %s ... FAIL\n", t.Name))
+				if t.Output != "" {
+					writeIndentedOutput(&b, t.Output)
+				}
 				if t.Error != "" {
 					// Indent each line of the error
 					for _, line := range strings.Split(t.Error, "\n") {

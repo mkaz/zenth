@@ -810,7 +810,8 @@ func TestInlineTestFunctionsCodegen(t *testing.T) {
 		`
 		out := generateTestMode(t, src, []string{"test_aliased"})
 		assertContains(t, out, `f "fmt"`)
-		assertContains(t, out, `f.Println("PASS test_aliased")`)
+		assertContains(t, out, `{"test_aliased", test_aliased}`)
+		assertContains(t, out, `f.Fprintf(_zorigStdout, "PASS %s\n", _ztc.name)`)
 	})
 }
 

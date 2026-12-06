@@ -56,8 +56,8 @@ func TestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.Contains(stdout, "0.8.22") {
-		t.Errorf("expected version output to contain '0.8.22', got: %q", stdout)
+	if !strings.Contains(stdout, "0.8.23") {
+		t.Errorf("expected version output to contain '0.8.23', got: %q", stdout)
 	}
 }
 
@@ -245,5 +245,50 @@ func TestTestCommandNormalFileNoTests(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "no test functions found") {
 		t.Errorf("expected 'no test functions found', got: %q", stdout)
+	}
+}
+
+func TestTestCommandVerboseOutput(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "debug_test.zn")
+	content := `
+fn test_passing_debug() {
+    Println("hello from passing test");
+    AssertEq(1 + 1, 2);
+}
+
+fn test_failing_debug() {
+    Println("hello from failing test");
+    AssertEq(1 + 1, 3);
+}
+`
+	if err := os.WriteFile(src, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default run: failing test output shown, passing test output hidden
+	stdout, _, err := runZenth("test", src)
+	if err == nil {
+		t.Fatal("expected non-zero exit code for failing test")
+	}
+	if strings.Contains(stdout, "hello from passing test") {
+		t.Errorf("expected passing test output hidden by default, got:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "hello from failing test") {
+		t.Errorf("expected failing test output shown by default, got:\n%s", stdout)
+	}
+
+	// Verbose runs (-v and --verbose): both passing and failing test output shown
+	for _, flag := range []string{"-v", "--verbose"} {
+		stdout, _, err := runZenth("test", flag, src)
+		if err == nil {
+			t.Fatalf("expected non-zero exit code for %s", flag)
+		}
+		if !strings.Contains(stdout, "hello from passing test") {
+			t.Errorf("expected passing test output shown with %s, got:\n%s", flag, stdout)
+		}
+		if !strings.Contains(stdout, "hello from failing test") {
+			t.Errorf("expected failing test output shown with %s, got:\n%s", flag, stdout)
+		}
 	}
 }

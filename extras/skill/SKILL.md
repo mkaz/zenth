@@ -1142,10 +1142,13 @@ Zenth has a built-in test runner. Tests can live in dedicated `*_test.zn` files 
 
 ```sh
 zenth test               # run all tests in tests/
+zenth test -v            # verbose: also show Print/Println output from passing tests
 zenth test path/to/dir   # run *_test.zn and any .zn files with test_* functions in dir
 zenth test file_test.zn  # run a single dedicated test file
-zenth test app.zn        # run inline test_* functions in a normal .zn file
+zenth test -v app.zn     # run inline test_* functions and show Print/Println output
 ```
+
+Per-test `Print`/`Println` output is captured automatically: failing tests always display their output, and `-v` / `--verbose` displays output for passing tests as well.
 
 ### Writing Tests
 

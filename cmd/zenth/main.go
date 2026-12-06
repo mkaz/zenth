@@ -7,7 +7,7 @@ import (
 	"github.com/mkaz/zenth/pkg/driver"
 )
 
-const version = "0.8.22"
+const version = "0.8.23"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -142,7 +142,7 @@ func handleTest() {
 		os.Exit(1)
 	}
 
-	output, allPassed := driver.FormatResults(results)
+	output, allPassed := driver.FormatResults(results, verbose)
 	fmt.Print(output)
 	if !allPassed {
 		os.Exit(1)
@@ -165,7 +165,7 @@ Build flags:
   -v, --verbose   Verbose output
 
 Test flags:
-  -v, --verbose   Verbose output`)
+  -v, --verbose   Show Print/Println output from all tests`)
 }
 
 func fatal(format string, args ...any) {
