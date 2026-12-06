@@ -1,0 +1,86 @@
+// Test Hashmap literals, empty {} init, and type alias constructors
+
+obj Cell {
+    x: Int;
+    y: Int;
+}
+
+type CellAlias = Cell;
+type Coord = Tuple(Int, Int);
+type NamedCoord = Tuple(x: Int, y: Int);
+type Grid = Hashmap(Tuple(Int, Int), Str);
+type NamedGrid = Hashmap(NamedCoord, Str);
+type Visited = Set(Coord);
+type Scores = Array(Int);
+
+obj Board {
+    cells: Grid = {};
+}
+
+fn empty_grid() -> Grid {
+    return {};
+}
+
+fn count_grid(g: Grid) -> Int {
+    return Len(g);
+}
+
+fn main() {
+    // 1. Type alias constructor: Grid()
+    var g1 = Grid();
+    g1[Tuple(0, 0)] = "#";
+    Println("g1: {g1[Tuple(0, 0)]} len={Len(g1)}");
+
+    // 2. Type alias constructor with default: Grid(default=".")
+    var g2 = Grid(default=".");
+    g2[Tuple(1, 1)] = "@";
+    Println("g2: {g2[Tuple(1, 1)]} missing={g2[Tuple(9, 9)]}");
+
+    // 3. Empty hashmap literal with type alias annotation: Grid = {}
+    var g3: Grid = {};
+    g3[Tuple(2, 3)] = "X";
+    Println("g3: {g3[Tuple(2, 3)]}");
+    g3 = {};
+    Println("g3 reset: {g3.is_empty()}");
+
+    // 4. Zero-arg Hashmap() with type annotation (and default)
+    var g4: Grid = Hashmap();
+    g4[Tuple(0, 1)] = "A";
+    var g5: Grid = Hashmap(default="?");
+    Println("g4: {g4[Tuple(0, 1)]} g5 missing: {g5[Tuple(5, 5)]}");
+
+    // 5. Explicit Hashmap(Tuple(Int, Int), Str) with Grid annotation
+    var g6: Grid = Hashmap(Tuple(Int, Int), Str);
+    g6[Tuple(4, 5)] = "Z";
+    Println("g6: {g6[Tuple(4, 5)]}");
+
+    // 6. Non-empty hashmap literals (inferred and annotated)
+    var g7: Grid = {Tuple(0, 0): "start", Tuple(1, 2): "end"};
+    Println("g7: {g7[Tuple(0, 0)]} {g7[Tuple(1, 2)]} len={count_grid(g7)}");
+    let scores = {"Alice": 100, "Bob": 95};
+    Println("scores: {scores[\"Alice\"]} {scores[\"Bob\"]}");
+
+    // 7. Empty {} in return, function arg, obj field default, obj constructor
+    let eg = empty_grid();
+    Println("empty fn: {eg.is_empty()} arg: {count_grid({})}");
+    let b1 = Board();
+    let b2 = Board(cells={});
+    Println("boards: {b1.cells.is_empty()} {b2.cells.is_empty()}");
+
+    // 8. Named tuple alias + hashmap with named tuple alias key
+    var ng = NamedGrid();
+    ng[NamedCoord(x=3, y=4)] = "N";
+    Println("ng: {ng[NamedCoord(x=3, y=4)]}");
+    for p, v in ng {
+        Println("ng iter: {p.x},{p.y}={v}");
+    }
+
+    // 9. Set, Array, Obj type alias constructors
+    var vis = Visited();
+    vis.add(Coord(1, 1));
+    let vis2 = Visited([Coord(2, 2), Coord(2, 2)]);
+    var sc = Scores();
+    sc.add(42);
+    let ca = CellAlias(x=5, y=6);
+    Println("other aliases: vis={Len(vis)} vis2={Len(vis2)} sc={sc[0]} ca={ca.x},{ca.y}");
+}

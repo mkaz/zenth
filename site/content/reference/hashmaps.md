@@ -7,10 +7,55 @@ Hashmaps are unordered collections of key-value pairs.
 
 ## Creating Hashmaps
 
-You can create a hashmap using the `Hashmap(KeyType, ValueType)` built-in:
+You can create a hashmap using the `Hashmap(KeyType, ValueType)` constructor, a hashmap literal, or a type alias constructor:
 
 ```zenth
-var scores = Hashmap(Str,Int);
+// Constructor with explicit key and value types
+var scores = Hashmap(Str, Int);
+
+// Hashmap literal with initial entries (types inferred)
+var ages = {"Alice": 30, "Bob": 25};
+
+// Empty hashmap literal with an explicit type annotation
+var lookup: Hashmap(Str, Int) = {};
+
+// Zero-argument Hashmap() when the variable has a Hashmap type annotation
+var cache: Hashmap(Str, Str) = Hashmap();
+```
+
+An empty `{}` literal (or zero-argument `Hashmap()`) requires a known target `Hashmap` type — such as a variable type annotation, function parameter, return type, or object field default:
+
+```zenth
+fn empty_counts() -> Hashmap(Str, Int) {
+    return {};
+}
+
+var counts: Hashmap(Str, Int) = {};
+counts["apples"] = 3;
+counts = {};  // reset to empty
+```
+
+### Initializing Hashmaps with Type Aliases
+
+When you define a type alias with `type`, you can initialize an empty hashmap by calling the alias directly as a constructor, or by using `{}` with a type annotation:
+
+```zenth
+type Coord = Tuple(Int, Int);
+type Grid = Hashmap(Coord, Str);
+
+fn main() {
+    // Call the type alias as a constructor (recommended)
+    var grid = Grid();
+    grid[Coord(0, 0)] = "#";
+
+    // Pass default= directly to a Hashmap type alias constructor
+    var board = Grid(default=".");
+    Println(board[Coord(5, 5)]);  // "."
+
+    // Empty literal {} or populated literal with type annotation
+    var cells: Grid = {};
+    var preset: Grid = {Coord(0, 0): "S", Coord(1, 2): "E"};
+}
 ```
 
 ## Assigning and Accessing
@@ -62,11 +107,10 @@ var names = Hashmap(Str,Str, default="");
 Println(names["missing"]);   // ""
 ```
 
-For array defaults, use an explicitly typed empty array value:
+For array or hashmap defaults, you can pass `[]` or `{}` directly:
 
 ```zenth
-let empty: Array(Int) = [];
-var groups = Hashmap(Str, Array(Int), default=empty);
+var groups = Hashmap(Str, Array(Int), default=[]);
 ```
 
 ## Iterating

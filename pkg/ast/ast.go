@@ -441,6 +441,11 @@ type CallExpr struct {
 	SetMethod              string   // set by checker: "add", "exists", "remove", "length", or "counts" for set methods
 	SetTupleStruct         string   // set by checker: struct name for set(tuple(...)) operations
 	SetTupleFieldTypes     []string // set by checker: Go types of tuple fields for set(tuple) conversion
+	ArrayCtor              bool     // set by checker for type alias to Array constructor (e.g. Ints())
+	ArrayGoType            string   // concrete Go slice type for ArrayCtor
+	TupleCtor              bool     // set by checker for type alias to Tuple constructor (e.g. Coord(1, 2))
+	TupleCtorArgs          []Node   // ordered argument expressions for TupleCtor
+	ResolvedObj            string   // set by checker: target obj name when calling a type alias to an obj
 	ResolvedFunc           string   // set by checker: function key ("name" or "Type.method")
 	LocalObjModule         string   // set by checker: non-empty for cross-module obj constructor calls
 	FlagName               string   // set by checker: variable name for flag() calls
@@ -577,6 +582,26 @@ type ArrayLitExpr struct {
 
 func (a *ArrayLitExpr) Pos() token.Pos { return a.TokenPos }
 func (a *ArrayLitExpr) nodeMarker()    {}
+
+// HashmapEntry represents one key: value pair in a hashmap literal.
+type HashmapEntry struct {
+	Key   Node
+	Value Node
+}
+
+// HashmapLitExpr represents: {} or {key: value, ...}
+type HashmapLitExpr struct {
+	TokenPos        token.Pos
+	Entries         []HashmapEntry
+	KeyGoType       string   // concrete Go key type (set by checker)
+	ValGoType       string   // concrete Go value type (set by checker)
+	ObjKey          bool     // set by checker when key type is an obj (value-based keying)
+	TupleStruct     string   // set by checker when key type is a tuple
+	TupleFieldTypes []string // set by checker: Go types of tuple fields for tuple keys
+}
+
+func (h *HashmapLitExpr) Pos() token.Pos { return h.TokenPos }
+func (h *HashmapLitExpr) nodeMarker()    {}
 
 // NamedArgExpr represents a named argument: name=value
 type NamedArgExpr struct {

@@ -2697,6 +2697,8 @@ func (g *Generator) genExpr(node ast.Node) {
 		g.write("nil")
 	case *ast.ArrayLitExpr:
 		g.genArrayLit(n)
+	case *ast.HashmapLitExpr:
+		g.genHashmapLit(n)
 	case *ast.TupleLitExpr:
 		g.write("[]interface{}{")
 		for i, elem := range n.Elements {
@@ -3202,46 +3204,14 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			return
 		case "Hashmap":
 			if c.HashmapCtor {
-				// Register tuple struct if this is a hashmap(tuple(...), V)
-				if c.HashmapTupleStruct != "" {
-					g.tupleStructs[c.HashmapTupleStruct] = c.HashmapTupleFieldTypes
-				}
-				g.write("make(map[")
-				g.write(c.HashmapKeyGoType)
-				g.write("]")
-				g.write(c.HashmapValGoType)
-				g.write(")")
+				g.genHashmapCtor(c)
 			} else {
 				g.write("/* invalid hashmap() */")
 			}
 			return
 		case "Set":
 			if c.SetCtor {
-				// Register tuple struct if this is a set(tuple(...))
-				if c.SetTupleStruct != "" {
-					g.tupleStructs[c.SetTupleStruct] = c.SetTupleFieldTypes
-				}
-				if c.SetFromArray {
-					tc := g.tempCounter
-					g.tempCounter++
-					g.writef("func() map[%s]struct{} { ", c.SetElemGoType)
-					g.writef("_set%d := make(map[%s]struct{}); ", tc, c.SetElemGoType)
-					g.writef("for _, _item%d := range ", tc)
-					g.genExpr(c.Args[0])
-					g.write(" { ")
-					g.writef("_set%d[", tc)
-					if c.SetTupleStruct != "" {
-						g.writef("zenth_to_%s(_item%d)", c.SetTupleStruct, tc)
-					} else {
-						g.writef("_item%d", tc)
-					}
-					g.write("] = struct{}{} }; ")
-					g.writef("return _set%d }()", tc)
-					return
-				}
-				g.write("make(map[")
-				g.write(c.SetElemGoType)
-				g.write("]struct{})")
+				g.genSetCtor(c)
 			} else {
 				g.write("/* invalid set() */")
 			}
@@ -3280,6 +3250,53 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			g.write("string(rune(")
 			g.genExpr(c.Args[0])
 			g.write("))")
+			return
+		}
+	}
+
+	// Handle type alias constructors (e.g. Grid(), Visited(), Scores(), Coord(1, 2), Pt(x=1, y=2))
+	if c.HashmapCtor {
+		g.genHashmapCtor(c)
+		return
+	}
+	if c.SetCtor {
+		g.genSetCtor(c)
+		return
+	}
+	if c.ArrayCtor {
+		g.write(c.ArrayGoType + "{}")
+		return
+	}
+	if c.TupleCtor {
+		g.write("[]interface{}{")
+		for i, arg := range c.TupleCtorArgs {
+			if i > 0 {
+				g.write(", ")
+			}
+			g.genExpr(arg)
+		}
+		g.write("}")
+		return
+	}
+	if c.ResolvedObj != "" {
+		if c.LocalObjModule != "" {
+			g.write("&" + c.LocalObjModule + "." + exportName(c.ResolvedObj) + "{")
+			first := true
+			for _, arg := range c.Args {
+				if named, ok := arg.(*ast.NamedArgExpr); ok {
+					if !first {
+						g.write(", ")
+					}
+					g.write(exportName(named.Name) + ": ")
+					g.genExpr(named.Value)
+					first = false
+				}
+			}
+			g.write("}")
+			return
+		}
+		if decl, ok := g.objs[c.ResolvedObj]; ok {
+			g.genObjConstructor(decl, c.Args)
 			return
 		}
 	}
@@ -4355,6 +4372,74 @@ func (g *Generator) genArgList(args []ast.Node) {
 	}
 }
 
+func (g *Generator) genHashmapCtor(c *ast.CallExpr) {
+	if c.HashmapTupleStruct != "" {
+		g.tupleStructs[c.HashmapTupleStruct] = c.HashmapTupleFieldTypes
+	}
+	g.write("make(map[")
+	g.write(c.HashmapKeyGoType)
+	g.write("]")
+	g.write(c.HashmapValGoType)
+	g.write(")")
+}
+
+func (g *Generator) genSetCtor(c *ast.CallExpr) {
+	if c.SetTupleStruct != "" {
+		g.tupleStructs[c.SetTupleStruct] = c.SetTupleFieldTypes
+	}
+	if c.SetFromArray {
+		tc := g.tempCounter
+		g.tempCounter++
+		g.write(fmt.Sprintf("func() map[%s]struct{} { ", c.SetElemGoType))
+		g.write(fmt.Sprintf("_set%d := make(map[%s]struct{}); ", tc, c.SetElemGoType))
+		g.write(fmt.Sprintf("for _, _item%d := range ", tc))
+		g.genExpr(c.Args[0])
+		g.write(" { ")
+		g.write(fmt.Sprintf("_set%d[", tc))
+		if c.SetTupleStruct != "" {
+			g.write(fmt.Sprintf("zenth_to_%s(_item%d)", c.SetTupleStruct, tc))
+		} else {
+			g.write(fmt.Sprintf("_item%d", tc))
+		}
+		g.write("] = struct{}{} }; ")
+		g.write(fmt.Sprintf("return _set%d }()", tc))
+		return
+	}
+	g.write("make(map[")
+	g.write(c.SetElemGoType)
+	g.write("]struct{})")
+}
+
+func (g *Generator) genHashmapLit(h *ast.HashmapLitExpr) {
+	if h.TupleStruct != "" {
+		g.tupleStructs[h.TupleStruct] = h.TupleFieldTypes
+	}
+	if h.KeyGoType != "" && h.ValGoType != "" {
+		g.write("map[" + h.KeyGoType + "]" + h.ValGoType + "{")
+	} else {
+		g.write("map[interface{}]interface{}{")
+	}
+	for i, entry := range h.Entries {
+		if i > 0 {
+			g.write(", ")
+		}
+		if h.ObjKey {
+			g.write("*(")
+			g.genExpr(entry.Key)
+			g.write(")")
+		} else if h.TupleStruct != "" {
+			g.write("zenth_to_" + h.TupleStruct + "(")
+			g.genExpr(entry.Key)
+			g.write(")")
+		} else {
+			g.genExpr(entry.Key)
+		}
+		g.write(": ")
+		g.genExpr(entry.Value)
+	}
+	g.write("}")
+}
+
 func (g *Generator) genArrayLit(a *ast.ArrayLitExpr) {
 	if a.GoType != "" {
 		g.write(a.GoType + "{")
@@ -4590,61 +4675,84 @@ func goOp(op token.Type) string {
 	}
 }
 
+func (g *Generator) resolveTypeAlias(t *ast.TypeExpr) *ast.TypeExpr {
+	seen := make(map[string]bool)
+	for t != nil && !t.IsSlice && !t.IsHashmap && !t.IsTuple && !t.IsArray && !t.IsFunc && !t.IsSet && len(t.Params) == 0 && t.Module == "" {
+		if seen[t.Name] {
+			break
+		}
+		alias, ok := g.typeAliases[t.Name]
+		if !ok {
+			break
+		}
+		seen[t.Name] = true
+		t = alias
+	}
+	return t
+}
+
 func (g *Generator) genType(t *ast.TypeExpr) string {
-	if t != nil && !t.IsSlice && !t.IsHashmap && !t.IsTuple && !t.IsArray && len(t.Params) == 0 {
-		if _, ok := g.enums[t.Name]; ok {
-			return t.Name
+	resolved := g.resolveTypeAlias(t)
+	if resolved != nil && !resolved.IsSlice && !resolved.IsHashmap && !resolved.IsTuple && !resolved.IsArray && !resolved.IsFunc && !resolved.IsSet && len(resolved.Params) == 0 && resolved.Module == "" {
+		if _, ok := g.enums[resolved.Name]; ok {
+			return resolved.Name
 		}
 	}
-	return g.genTypeExprResolved(t)
+	return g.genTypeExprResolved(resolved)
 }
 
 func (g *Generator) genTypeExprResolved(t *ast.TypeExpr) string {
 	if t == nil {
 		return ""
 	}
+	t = g.resolveTypeAlias(t)
 	if t.IsFunc {
 		params := make([]string, len(t.Params))
 		for i, p := range t.Params {
-			params[i] = g.genTypeExprResolved(p)
+			params[i] = g.genType(p)
 		}
 		ret := ""
 		if t.FuncReturn != nil {
-			ret = " " + g.genTypeExprResolved(t.FuncReturn)
+			ret = " " + g.genType(t.FuncReturn)
 		}
 		return "func(" + strings.Join(params, ", ") + ")" + ret
 	}
-	// Resolve alias: plain name with no params/flags
-	if !t.IsSlice && !t.IsHashmap && !t.IsTuple && !t.IsArray && !t.IsFunc && len(t.Params) == 0 {
-		if alias, ok := g.typeAliases[t.Name]; ok {
-			return g.genTypeExprResolved(alias)
-		}
-	}
 	if t.IsHashmap && len(t.Params) == 2 {
-		keyType := g.genTypeExprResolved(t.Params[0])
-		if !t.Params[0].IsSlice && !t.Params[0].IsHashmap && !t.Params[0].IsTuple && !t.Params[0].IsArray && !t.Params[0].IsFunc && len(t.Params[0].Params) == 0 {
+		keyExpr := g.resolveTypeAlias(t.Params[0])
+		if keyExpr.IsTuple && len(keyExpr.Params) > 0 {
+			parts := make([]string, len(keyExpr.Params))
+			for i, p := range keyExpr.Params {
+				parts[i] = g.genType(p)
+			}
+			structName := "ZenthTuple_" + strings.Join(parts, "_")
+			g.tupleStructs[structName] = parts
+			return "map[" + structName + "]" + g.genType(t.Params[1])
+		}
+		keyType := g.genType(keyExpr)
+		if !keyExpr.IsSlice && !keyExpr.IsHashmap && !keyExpr.IsTuple && !keyExpr.IsArray && !keyExpr.IsFunc && !keyExpr.IsSet && len(keyExpr.Params) == 0 {
 			keyType = strings.TrimPrefix(keyType, "*")
 		}
-		return "map[" + keyType + "]" + g.genTypeExprResolved(t.Params[1])
+		return "map[" + keyType + "]" + g.genType(t.Params[1])
 	}
 	if t.IsSet && len(t.Params) > 0 {
-		param := t.Params[0]
+		param := g.resolveTypeAlias(t.Params[0])
 		if param.IsTuple && len(param.Params) > 0 {
 			// set(tuple(T1, T2, ...)) uses a struct key type
 			parts := make([]string, len(param.Params))
 			for i, p := range param.Params {
-				parts[i] = mapTypeName(p.Name)
+				parts[i] = g.genType(p)
 			}
 			structName := "ZenthTuple_" + strings.Join(parts, "_")
+			g.tupleStructs[structName] = parts
 			return "map[" + structName + "]struct{}"
 		}
-		return "map[" + g.genTypeExprResolved(t.Params[0]) + "]struct{}"
+		return "map[" + g.genType(param) + "]struct{}"
 	}
 	if t.IsTuple {
 		return "[]interface{}"
 	}
 	if t.IsSlice && len(t.Params) > 0 {
-		return "[]" + g.genTypeExprResolved(t.Params[0])
+		return "[]" + g.genType(t.Params[0])
 	}
 	return g.mapTypeNameQualified(t)
 }

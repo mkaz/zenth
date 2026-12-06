@@ -830,3 +830,22 @@ func TestAssertMessageCodegen(t *testing.T) {
 	assertContains(t, out, `zenth_assert_eq(3, 3, "test.zn", 5, "")`)
 	assertContains(t, out, `zenth_assert_eq(3, 3, "test.zn", 6, "equality check")`)
 }
+
+func TestHashmapAliasTupleKeyAndLiteralsCodegen(t *testing.T) {
+	src := `
+		type Grid = Hashmap(Tuple(Int, Int), Str);
+		fn main() {
+			var g1 = Grid();
+			var g2: Grid = {};
+			let g3: Grid = {Tuple(0, 0): "#"};
+			Println(Str(Len(g1)) + Str(Len(g2)) + Str(Len(g3)));
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, "type ZenthTuple_int_int struct")
+	assertContains(t, out, "type Grid = map[ZenthTuple_int_int]string")
+	assertContains(t, out, "g1 := make(map[ZenthTuple_int_int]string)")
+	assertContains(t, out, "var g2 map[ZenthTuple_int_int]string = map[ZenthTuple_int_int]string{}")
+	assertContains(t, out, `map[ZenthTuple_int_int]string{zenth_to_ZenthTuple_int_int([]interface{}{0, 0}): "#"}`)
+	assertNotContains(t, out, "map[[]interface{}]")
+}

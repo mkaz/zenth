@@ -1,0 +1,5 @@
+// Should fail: mismatched value types in hashmap literal
+fn main() {
+    let m = {"a": 1, "b": "two"};
+    Println(Len(m));
+}

@@ -68,8 +68,15 @@ INT_MIN                  // built-in: min Int value (-9223372036854775808)
 
 **Type aliases:**
 ```zenth
-type Grid = Hashmap(Point, Int);
+type Coord = Tuple(Int, Int);
+type Grid = Hashmap(Coord, Str);
 type Pair = Tuple(Str, Int);
+
+// Type aliases can be called as constructors for Hashmap, Set, Array, Tuple, and obj
+var grid = Grid();                   // empty Hashmap(Coord, Str)
+var board = Grid(default=".");       // empty Hashmap with default value
+var empty: Grid = {};                // empty hashmap literal with type annotation
+let pos = Coord(1, 2);               // tuple constructor via alias
 ```
 
 **Type conversions:**
@@ -531,10 +538,21 @@ for p in pairs {
 ### Hashmaps
 
 ```zenth
-// Create with type arguments
+// Create with type arguments, literals, or type alias constructors
 var scores = Hashmap(Str,Int);
 scores["Alice"] = 95;
 scores["Bob"] = 80;
+
+// Hashmap literals ({k: v} inferred, {} requires a Hashmap type annotation)
+let ages = {"Alice": 30, "Bob": 25};
+var empty_map: Hashmap(Str, Int) = {};
+var empty_ctor: Hashmap(Str, Int) = Hashmap();
+
+// Type alias constructors for Hashmap
+type Grid = Hashmap(Tuple(Int, Int), Str);
+var grid_a = Grid();
+var grid_b = Grid(default=".");
+var grid_c: Grid = {};
 
 // Access
 Println(scores["Alice"]);

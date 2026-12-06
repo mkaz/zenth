@@ -1055,6 +1055,9 @@ func (p *Parser) parsePrimary() ast.Node {
 	case token.LBracket:
 		return p.parseArrayLit()
 
+	case token.LBrace:
+		return p.parseHashmapLit()
+
 	case token.If:
 		return p.parseIfExpr()
 
@@ -1144,6 +1147,29 @@ func (p *Parser) parseArrayLit() *ast.ArrayLitExpr {
 		}
 	}
 	p.expect(token.RBracket)
+	return lit
+}
+
+func (p *Parser) parseHashmapLit() *ast.HashmapLitExpr {
+	tok := p.expect(token.LBrace)
+	lit := &ast.HashmapLitExpr{TokenPos: tok.Pos}
+	if p.peek() != token.RBrace {
+		for p.peek() != token.RBrace && p.peek() != token.EOF {
+			key := p.parseExpr(0)
+			p.expect(token.Colon)
+			val := p.parseExpr(0)
+			lit.Entries = append(lit.Entries, ast.HashmapEntry{Key: key, Value: val})
+			if p.peek() != token.Comma {
+				break
+			}
+			p.advance()
+			// Allow trailing comma
+			if p.peek() == token.RBrace {
+				break
+			}
+		}
+	}
+	p.expect(token.RBrace)
 	return lit
 }
 

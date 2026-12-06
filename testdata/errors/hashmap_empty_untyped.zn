@@ -1,0 +1,5 @@
+// Should fail: empty hashmap literal without type annotation
+fn main() {
+    let m = {};
+    Println(Len(m));
+}

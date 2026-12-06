@@ -834,6 +834,24 @@ func TestBuildAndRun(t *testing.T) {
 				"double=42",
 			},
 		},
+		{
+			file: "hashmap_alias_init.zn",
+			contains: []string{
+				"g1: # len=1",
+				"g2: @ missing=.",
+				"g3: X",
+				"g3 reset: true",
+				"g4: A g5 missing: ?",
+				"g6: Z",
+				"g7: start end len=2",
+				"scores: 100 95",
+				"empty fn: true arg: 0",
+				"boards: true true",
+				"ng: N",
+				"ng iter: 3,4=N",
+				"other aliases: vis=1 vis2=1 sc=42 ca=5,6",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1304,6 +1322,22 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/assert_eq_bad_msg.zn",
 			errMsg: "AssertEq() message must be Str, got Int",
+		},
+		{
+			file:   "errors/hashmap_empty_untyped.zn",
+			errMsg: "cannot infer type for empty hashmap literal",
+		},
+		{
+			file:   "errors/hashmap_array_empty.zn",
+			errMsg: "use {} for an empty hashmap",
+		},
+		{
+			file:   "errors/type_alias_let_mistake.zn",
+			errMsg: "use 'type Grid = ...;' to define a type alias",
+		},
+		{
+			file:   "errors/hashmap_lit_bad_val.zn",
+			errMsg: "hashmap value type mismatch",
 		},
 	}
 

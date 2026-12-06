@@ -221,7 +221,7 @@ See [Arrays]({{< relref "arrays" >}}) for more details.
 
 ### Hashmaps
 
-Hashmaps are key/value collections. Create an empty hashmap with `Hashmap(KeyType, ValueType)`:
+Hashmaps are key/value collections. Create a hashmap with `Hashmap(KeyType, ValueType)`, a `{key: value}` literal, or an empty `{}` literal with a type annotation:
 
 ```zenth
 obj Point {
@@ -232,9 +232,12 @@ obj Point {
 var grid = Hashmap(Point, Str);
 let pt = Point(x=1, y=2);
 grid[pt] = "#";
+
+let ages = {"Alice": 30, "Bob": 25};
+var empty: Hashmap(Str, Int) = {};
 ```
 
-For object keys, hashmap lookup is value-based: another `Point(x=1, y=2)` resolves the same entry.
+For object keys, hashmap lookup is value-based: another `Point(x=1, y=2)` resolves the same entry. See [Hashmaps]({{< relref "hashmaps" >}}) for full documentation.
 
 ### Sets
 
@@ -324,20 +327,25 @@ See [Functions]({{< relref "functions#function-types" >}}) for examples of highe
 
 ### Type Aliases
 
-Type aliases let you give a reusable name to any type expression:
+Type aliases use the `type` keyword to give a reusable name to any type expression:
 
 ```zenth
 type Points = Array(Point);
-type Point = Tuple(x: Int, y: Int);
+type Coord = Tuple(Int, Int);
+type NamedPoint = Tuple(x: Int, y: Int);
+type Grid = Hashmap(Coord, Str);
 type AdjList = Hashmap(Str, Array(Str));
+type Visited = Set(Coord);
 type Predicate = Fn(Int) -> Bool;
 ```
 
-Use the alias anywhere you would normally write the underlying type:
+Use the alias anywhere you would normally write the underlying type, or call the alias directly as a constructor for composite types (`Hashmap`, `Set`, `Array`, `Tuple`, `obj`):
 
 ```zenth
 type Ints = Array(Int);
-type Point = Tuple(x: Int, y: Int);
+type Coord = Tuple(Int, Int);
+type NamedPoint = Tuple(x: Int, y: Int);
+type Grid = Hashmap(Coord, Str);
 
 fn sum(nums: Ints) -> Int {
     var total = 0;
@@ -348,10 +356,18 @@ fn sum(nums: Ints) -> Int {
 }
 
 let values: Ints = [10, 20, 30];
-let origin: Point = Tuple(x=0, y=0);
+let origin = NamedPoint(x=0, y=0);
+
+// Initialize a Hashmap alias with Grid(), Grid(default=...), or {}
+var grid = Grid();
+grid[Coord(0, 0)] = "#";
+
+var board = Grid(default=".");
+var empty: Grid = {};
 
 Println(sum(values));
 Println("{origin.x}, {origin.y}");
+Println("{grid[Coord(0, 0)]}, {board[Coord(9, 9)]}");
 ```
 
 Aliases do not create a new runtime type; they are shorthand for an existing type. The aliased type must still be a valid type expression.

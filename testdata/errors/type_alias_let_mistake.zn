@@ -1,0 +1,7 @@
+// Should fail: using let instead of type for a type alias
+let Grid = Hashmap(Tuple(Int, Int), Str);
+
+fn main() {
+    let grid: Grid = {};
+    Println(Len(grid));
+}

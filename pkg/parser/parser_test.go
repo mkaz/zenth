@@ -890,3 +890,35 @@ func TestMissingCloseBrace(t *testing.T) {
 func TestMissingCloseParen(t *testing.T) {
 	parseExpectError(t, `fn main( { }`)
 }
+
+// ---------- Hashmap Literals ----------
+
+func TestHashmapLiteralEmpty(t *testing.T) {
+	prog := parse(t, `let m: Hashmap(Str, Int) = {};`)
+	stmt := prog.Stmts[0].(*ast.LetStmt)
+	lit, ok := stmt.Value.(*ast.HashmapLitExpr)
+	if !ok {
+		t.Fatalf("expected HashmapLitExpr, got %T", stmt.Value)
+	}
+	if len(lit.Entries) != 0 {
+		t.Errorf("expected 0 entries, got %d", len(lit.Entries))
+	}
+}
+
+func TestHashmapLiteralEntries(t *testing.T) {
+	prog := parse(t, `let m = {"a": 1, "b": 2,};`)
+	stmt := prog.Stmts[0].(*ast.LetStmt)
+	lit, ok := stmt.Value.(*ast.HashmapLitExpr)
+	if !ok {
+		t.Fatalf("expected HashmapLitExpr, got %T", stmt.Value)
+	}
+	if len(lit.Entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(lit.Entries))
+	}
+	if k, ok := lit.Entries[0].Key.(*ast.StringLitExpr); !ok || k.Value != "a" {
+		t.Errorf("expected first key 'a', got %#v", lit.Entries[0].Key)
+	}
+	if v, ok := lit.Entries[1].Value.(*ast.IntLitExpr); !ok || v.Value != 2 {
+		t.Errorf("expected second value 2, got %#v", lit.Entries[1].Value)
+	}
+}

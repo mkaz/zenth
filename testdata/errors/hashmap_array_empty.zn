@@ -1,0 +1,7 @@
+// Should fail: assigning empty array [] to a Hashmap type
+type Grid = Hashmap(Tuple(Int, Int), Str);
+
+fn main() {
+    let grid: Grid = [];
+    Println(Len(grid));
+}

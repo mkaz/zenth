@@ -209,6 +209,13 @@ func (c *Checker) popScope() {
 
 // Check performs type checking on a Program.
 func (c *Checker) Check(prog *ast.Program) error {
+	// Pre-pass: register type aliases so objs and functions can reference aliases declared anywhere
+	for _, stmt := range prog.Stmts {
+		if s, ok := stmt.(*ast.TypeAliasDecl); ok {
+			c.typeAliases[s.Name] = s.Type
+		}
+	}
+
 	// First pass: register all top-level declarations
 	for _, stmt := range prog.Stmts {
 		switch s := stmt.(type) {
@@ -220,8 +227,6 @@ func (c *Checker) Check(prog *ast.Program) error {
 			c.registerFunc(s)
 		case *ast.ImportDecl:
 			c.registerImport(s)
-		case *ast.TypeAliasDecl:
-			c.typeAliases[s.Name] = s.Type
 		}
 	}
 
@@ -253,7 +258,7 @@ func (c *Checker) registerObj(s *ast.ObjDecl) {
 		info.Order = append(info.Order, f.Name)
 		if f.Default != nil {
 			defType := c.checkNode(f.Default)
-			if !t.Equals(defType) && defType != TypeNil {
+			if !c.isTypedEmptyLiteralAssignment(f.Default, t, defType) && !t.Equals(defType) && defType != TypeNil {
 				c.errorf(s.Pos(), "default value for field '%s' has type %s, expected %s", f.Name, defType, t)
 			}
 			info.Defaults[f.Name] = true
@@ -592,6 +597,10 @@ func (c *Checker) resolveTypeExpr(t *ast.TypeExpr) ZType {
 	if alias, ok := c.typeAliases[t.Name]; ok {
 		return c.resolveTypeExpr(alias)
 	}
+	if c.scope != nil && c.scope.Lookup(t.Name) != nil {
+		c.errorf(t.Pos(), "unknown type: %s ('%s' is a variable; use 'type %s = ...;' to define a type alias)", t.Name, t.Name, t.Name)
+		return TypeVoid
+	}
 	c.errorf(t.Pos(), "unknown type: %s", t.Name)
 	return TypeVoid
 }
@@ -678,6 +687,8 @@ func (c *Checker) checkNode(node ast.Node) ZType {
 		return TypeNil
 	case *ast.ArrayLitExpr:
 		return c.checkArrayLit(n)
+	case *ast.HashmapLitExpr:
+		return c.checkHashmapLit(n)
 	case *ast.TupleLitExpr:
 		return c.checkTupleLit(n)
 	case *ast.NamedArgExpr:
@@ -819,12 +830,14 @@ func (c *Checker) checkLetStmt(s *ast.LetStmt) ZType {
 	c.pendingFlagName = ""
 	if s.Type != nil {
 		declared := c.resolveTypeExpr(s.Type)
-		if c.isTypedEmptySliceAssignment(s.Value, declared, valType) {
+		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
 		} else if !declared.Equals(valType) && valType != TypeNil {
-			c.errorf(s.Pos(), "type mismatch: cannot assign %s to %s", valType, declared)
+			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
+	} else {
+		c.checkUntypedEmptyHashmap(s.Value, valType)
 	}
 	sym := &Symbol{Name: s.Name, Type: valType, Mutable: false}
 	if call, ok := s.Value.(*ast.CallExpr); ok && call.HashmapDefaultVal != nil {
@@ -841,12 +854,14 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) ZType {
 	c.pendingFlagName = ""
 	if s.Type != nil {
 		declared := c.resolveTypeExpr(s.Type)
-		if c.isTypedEmptySliceAssignment(s.Value, declared, valType) {
+		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
 		} else if !declared.Equals(valType) && valType != TypeNil {
-			c.errorf(s.Pos(), "type mismatch: cannot assign %s to %s", valType, declared)
+			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
+	} else {
+		c.checkUntypedEmptyHashmap(s.Value, valType)
 	}
 	sym := &Symbol{Name: s.Name, Type: valType, Mutable: true}
 	if call, ok := s.Value.(*ast.CallExpr); ok && call.HashmapDefaultVal != nil {
@@ -861,12 +876,14 @@ func (c *Checker) checkConstStmt(s *ast.ConstStmt) ZType {
 	valType := c.checkNode(s.Value)
 	if s.Type != nil {
 		declared := c.resolveTypeExpr(s.Type)
-		if c.isTypedEmptySliceAssignment(s.Value, declared, valType) {
+		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
 		} else if !declared.Equals(valType) && valType != TypeNil {
-			c.errorf(s.Pos(), "type mismatch: cannot assign %s to %s", valType, declared)
+			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
+	} else {
+		c.checkUntypedEmptyHashmap(s.Value, valType)
 	}
 	c.scope.Define(&Symbol{Name: s.Name, Type: valType, IsConst: true})
 	return TypeVoid
@@ -975,11 +992,11 @@ func (c *Checker) checkAssignStmt(s *ast.AssignStmt) ZType {
 	}
 
 	if s.Op == token.Assign {
-		if c.isTypedEmptySliceAssignment(s.Value, targetType, valueType) {
+		if c.isTypedEmptyLiteralAssignment(s.Value, targetType, valueType) {
 			return TypeVoid
 		}
 		if !targetType.Equals(valueType) && valueType != TypeNil {
-			c.errorf(s.Pos(), "type mismatch: cannot assign %s to %s", valueType, targetType)
+			c.reportTypeMismatch(s.Pos(), s.Value, valueType, targetType)
 		}
 	} else {
 		// Compound assignment (+=, -=, etc.)
@@ -1016,10 +1033,10 @@ func (c *Checker) checkMultiAssignStmt(s *ast.MultiAssignStmt) ZType {
 			}
 		}
 		if !targetType.Equals(valueType) && valueType != TypeNil {
-			if c.isTypedEmptySliceAssignment(s.Values[i], targetType, valueType) {
+			if c.isTypedEmptyLiteralAssignment(s.Values[i], targetType, valueType) {
 				continue
 			}
-			c.errorf(s.Pos(), "type mismatch: cannot assign %s to %s", valueType, targetType)
+			c.reportTypeMismatch(s.Pos(), s.Values[i], valueType, targetType)
 		}
 	}
 	return TypeVoid
@@ -1037,8 +1054,13 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) ZType {
 		return TypeVoid
 	}
 	valType := c.checkNode(s.Value)
-	if !c.currentFunc.Return.Equals(valType) && valType != TypeNil && c.currentFunc.Return != TypeVoid {
-		c.errorf(s.Pos(), "return type mismatch: expected %s, got %s", c.currentFunc.Return, valType)
+	if c.currentFunc.Return != TypeVoid {
+		if c.isTypedEmptyLiteralAssignment(s.Value, c.currentFunc.Return, valType) {
+			return TypeVoid
+		}
+		if !c.currentFunc.Return.Equals(valType) && valType != TypeNil {
+			c.errorf(s.Pos(), "return type mismatch: expected %s, got %s", c.currentFunc.Return, valType)
+		}
 	}
 	return TypeVoid
 }
@@ -2453,6 +2475,10 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 		if _, ok := c.objs[ident.Name]; ok {
 			return c.checkObjConstructor(e, ident.Name)
 		}
+		// Check if this is a type alias constructor call (e.g. Grid(), Coord(1, 2), Visited())
+		if aliasExpr, ok := c.typeAliases[ident.Name]; ok {
+			return c.checkTypeAliasConstructor(e, ident.Name, aliasExpr)
+		}
 		if info, ok := c.funcs[ident.Name]; ok {
 			if info.Receiver == "" && strings.HasPrefix(ident.Name, "test_") && !c.inTestFunc {
 				c.errorf(e.Pos(), "cannot call test function %q from non-test code", ident.Name)
@@ -2509,7 +2535,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 					} else {
 						argType = c.checkNode(arg)
 					}
-					if i < len(ft.Params) && !ft.Params[i].Equals(argType) {
+					if i < len(ft.Params) && !ft.Params[i].Equals(argType) && !c.isTypedEmptyLiteralAssignment(arg, ft.Params[i], argType) {
 						c.errorf(arg.Pos(), "argument %d: expected %s, got %s", i+1, ft.Params[i], argType)
 					}
 				}
@@ -2972,7 +2998,7 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 				continue
 			}
 			valType := c.checkArgWithFuncType(named.Value, info.Params[idx])
-			if !info.Params[idx].Equals(valType) && valType != TypeNil {
+			if !info.Params[idx].Equals(valType) && valType != TypeNil && !c.isTypedEmptyLiteralAssignment(named.Value, info.Params[idx], valType) {
 				c.errorf(named.Pos(), "argument '%s' to %s has type %s, expected %s", named.Name, info.Name, valType, info.Params[idx])
 			}
 			resolved[idx] = named.Value
@@ -2989,7 +3015,7 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 			continue
 		}
 		valType := c.checkArgWithFuncType(arg, info.Params[positionalIndex])
-		if !info.Params[positionalIndex].Equals(valType) && valType != TypeNil {
+		if !info.Params[positionalIndex].Equals(valType) && valType != TypeNil && !c.isTypedEmptyLiteralAssignment(arg, info.Params[positionalIndex], valType) {
 			c.errorf(arg.Pos(), "argument %d to %s has type %s, expected %s", positionalIndex+1, info.Name, valType, info.Params[positionalIndex])
 		}
 		resolved[positionalIndex] = arg
@@ -3243,6 +3269,71 @@ func (c *Checker) checkZipCall(e *ast.CallExpr) ZType {
 	return &SliceType{Elem: &TupleType{Elems: elemTypes}}
 }
 
+func (c *Checker) checkHashmapLit(e *ast.HashmapLitExpr) ZType {
+	if len(e.Entries) == 0 {
+		return &HashmapType{Key: TypeVoid, Value: TypeVoid}
+	}
+	keyType := c.checkNode(e.Entries[0].Key)
+	valType := c.checkNode(e.Entries[0].Value)
+	if !isHashmapKeyType(keyType) && !keyType.Equals(TypeVoid) {
+		c.errorf(e.Entries[0].Key.Pos(), "invalid hashmap key type: %s", keyType)
+	}
+	for i := 1; i < len(e.Entries); i++ {
+		kt := c.checkNode(e.Entries[i].Key)
+		if !keyType.Equals(kt) {
+			c.errorf(e.Entries[i].Key.Pos(), "hashmap key type mismatch: expected %s, got %s", keyType, kt)
+		}
+		vt := c.checkNode(e.Entries[i].Value)
+		if !valType.Equals(vt) {
+			if c.isTypedEmptyLiteralAssignment(e.Entries[i].Value, valType, vt) {
+				continue
+			}
+			// If earlier entries were untyped empty literals and this entry has a concrete type, adopt it
+			if c.isTypedEmptyLiteralAssignment(e.Entries[0].Value, vt, valType) {
+				for j := 1; j < i; j++ {
+					c.isTypedEmptyLiteralAssignment(e.Entries[j].Value, vt, valType)
+				}
+				valType = vt
+				continue
+			}
+			c.errorf(e.Entries[i].Value.Pos(), "hashmap value type mismatch: expected %s, got %s", valType, vt)
+		}
+	}
+	c.annotateHashmapLit(e, keyType, valType)
+	return &HashmapType{Key: keyType, Value: valType}
+}
+
+func (c *Checker) annotateHashmapLit(lit *ast.HashmapLitExpr, keyType, valType ZType) {
+	if objKey, ok := keyType.(*ObjType); ok {
+		lit.ObjKey = true
+		lit.KeyGoType = objKey.Name
+	} else if tt, ok := keyType.(*TupleType); ok {
+		structName := tupleStructName(tt)
+		lit.KeyGoType = structName
+		lit.TupleStruct = structName
+		lit.TupleFieldTypes = tupleFieldGoTypes(tt)
+	} else {
+		lit.KeyGoType = goTypeName(keyType)
+	}
+	lit.ValGoType = goTypeName(valType)
+}
+
+func (c *Checker) annotateHashmapCtor(e *ast.CallExpr, keyType, valType ZType) {
+	e.HashmapCtor = true
+	if objKey, ok := keyType.(*ObjType); ok {
+		e.HashmapObjKey = true
+		e.HashmapKeyGoType = objKey.Name
+	} else if tt, ok := keyType.(*TupleType); ok {
+		structName := tupleStructName(tt)
+		e.HashmapKeyGoType = structName
+		e.HashmapTupleStruct = structName
+		e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
+	} else {
+		e.HashmapKeyGoType = goTypeName(keyType)
+	}
+	e.HashmapValGoType = goTypeName(valType)
+}
+
 func (c *Checker) checkHashmapConstructor(e *ast.CallExpr) ZType {
 	// Separate positional args from named args (default=expr)
 	var posArgs []ast.Node
@@ -3257,6 +3348,14 @@ func (c *Checker) checkHashmapConstructor(e *ast.CallExpr) ZType {
 		} else {
 			posArgs = append(posArgs, arg)
 		}
+	}
+
+	// Zero positional args: Hashmap() or Hashmap(default=val) — infer key/value types from target type
+	if len(posArgs) == 0 {
+		if defaultExpr != nil {
+			e.HashmapDefaultVal = defaultExpr
+		}
+		return &HashmapType{Key: TypeVoid, Value: TypeVoid}
 	}
 
 	if len(posArgs) != 2 {
@@ -3280,26 +3379,161 @@ func (c *Checker) checkHashmapConstructor(e *ast.CallExpr) ZType {
 	// Validate default expression type
 	if defaultExpr != nil {
 		defType := c.checkNode(defaultExpr)
-		if !valType.Equals(defType) && !valType.Equals(TypeVoid) {
+		if !c.isTypedEmptyLiteralAssignment(defaultExpr, valType, defType) && !valType.Equals(defType) && !valType.Equals(TypeVoid) {
 			c.errorf(defaultExpr.Pos(), "hashmap default type mismatch: expected %s, got %s", valType, defType)
 		}
 		e.HashmapDefaultVal = defaultExpr
 	}
 
-	e.HashmapCtor = true
-	if objKey, ok := keyType.(*ObjType); ok {
-		e.HashmapObjKey = true
-		e.HashmapKeyGoType = objKey.Name
-	} else if tt, ok := keyType.(*TupleType); ok {
-		structName := tupleStructName(tt)
-		e.HashmapKeyGoType = structName
-		e.HashmapTupleStruct = structName
-		e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
-	} else {
-		e.HashmapKeyGoType = goTypeName(keyType)
-	}
-	e.HashmapValGoType = goTypeName(valType)
+	c.annotateHashmapCtor(e, keyType, valType)
 	return &HashmapType{Key: keyType, Value: valType}
+}
+
+func (c *Checker) checkTypeAliasConstructor(e *ast.CallExpr, aliasName string, aliasExpr *ast.TypeExpr) ZType {
+	target := c.resolveTypeExpr(aliasExpr)
+	switch t := target.(type) {
+	case *HashmapType:
+		var posArgs []ast.Node
+		var defaultExpr ast.Node
+		for _, arg := range e.Args {
+			if na, ok := arg.(*ast.NamedArgExpr); ok {
+				if na.Name == "default" {
+					defaultExpr = na.Value
+				} else {
+					c.errorf(na.Pos(), "%s() unknown named argument '%s'", aliasName, na.Name)
+				}
+			} else {
+				posArgs = append(posArgs, arg)
+			}
+		}
+		if len(posArgs) > 0 {
+			c.errorf(e.Pos(), "%s() expects no positional arguments, got %d", aliasName, len(posArgs))
+		}
+		if !isHashmapKeyType(t.Key) && !t.Key.Equals(TypeVoid) {
+			c.errorf(e.Pos(), "invalid hashmap key type: %s", t.Key)
+		}
+		if defaultExpr != nil {
+			defType := c.checkNode(defaultExpr)
+			if !c.isTypedEmptyLiteralAssignment(defaultExpr, t.Value, defType) && !t.Value.Equals(defType) && !t.Value.Equals(TypeVoid) {
+				c.errorf(defaultExpr.Pos(), "hashmap default type mismatch: expected %s, got %s", t.Value, defType)
+			}
+			e.HashmapDefaultVal = defaultExpr
+		}
+		c.annotateHashmapCtor(e, t.Key, t.Value)
+		return t
+
+	case *SetType:
+		if len(e.Args) == 0 {
+			return c.annotateSetCall(e, t.Elem)
+		}
+		if len(e.Args) == 1 {
+			argType := c.checkNode(e.Args[0])
+			if c.isTypedEmptyLiteralAssignment(e.Args[0], &SliceType{Elem: t.Elem}, argType) {
+				e.SetFromArray = true
+				return c.annotateSetCall(e, t.Elem)
+			}
+			sliceType, ok := argType.(*SliceType)
+			if !ok || !sliceType.Elem.Equals(t.Elem) {
+				c.errorf(e.Args[0].Pos(), "%s() expects no arguments or Array(%s), got %s", aliasName, t.Elem, argType)
+				return t
+			}
+			e.SetFromArray = true
+			return c.annotateSetCall(e, t.Elem)
+		}
+		c.errorf(e.Pos(), "%s() expects 0 or 1 arguments, got %d", aliasName, len(e.Args))
+		return t
+
+	case *SliceType:
+		if len(e.Args) != 0 {
+			c.errorf(e.Pos(), "%s() expects no arguments, got %d", aliasName, len(e.Args))
+		}
+		e.ArrayCtor = true
+		e.ArrayGoType = goTypeName(t)
+		return t
+
+	case *ObjType:
+		e.ResolvedObj = t.Name
+		if t.Module != "" {
+			e.LocalObjModule = t.Module
+			for _, arg := range e.Args {
+				c.checkNode(arg)
+			}
+			return t
+		}
+		return c.checkObjConstructor(e, t.Name)
+
+	case *TupleType:
+		if len(t.Names) > 0 {
+			// Named tuple constructor: Point(x=1, y=2)
+			ordered := make([]ast.Node, len(t.Names))
+			seen := make(map[string]bool)
+			for _, arg := range e.Args {
+				named, ok := arg.(*ast.NamedArgExpr)
+				if !ok {
+					c.errorf(arg.Pos(), "%s() requires named arguments (field=value)", aliasName)
+					continue
+				}
+				if seen[named.Name] {
+					c.errorf(named.Pos(), "duplicate field '%s' in %s()", named.Name, aliasName)
+					continue
+				}
+				idx := -1
+				for i, n := range t.Names {
+					if n == named.Name {
+						idx = i
+						break
+					}
+				}
+				if idx < 0 {
+					c.errorf(named.Pos(), "%s has no field '%s'", aliasName, named.Name)
+					c.checkNode(named.Value)
+					continue
+				}
+				seen[named.Name] = true
+				actual := c.checkNode(named.Value)
+				expected := t.Elems[idx]
+				if !expected.Equals(actual) && !c.isTypedEmptyLiteralAssignment(named.Value, expected, actual) {
+					c.errorf(named.Pos(), "field '%s': expected %s, got %s", named.Name, expected, actual)
+				}
+				ordered[idx] = named.Value
+			}
+			for _, fieldName := range t.Names {
+				if !seen[fieldName] {
+					c.errorf(e.Pos(), "%s() missing required field '%s'", aliasName, fieldName)
+				}
+			}
+			e.TupleCtor = true
+			e.TupleCtorArgs = ordered
+			return t
+		}
+		// Positional tuple constructor: Coord(1, 2)
+		if len(e.Args) != len(t.Elems) {
+			c.errorf(e.Pos(), "%s() expects %d arguments, got %d", aliasName, len(t.Elems), len(e.Args))
+		}
+		ordered := make([]ast.Node, 0, len(e.Args))
+		for i, arg := range e.Args {
+			if named, ok := arg.(*ast.NamedArgExpr); ok {
+				c.errorf(named.Pos(), "%s() expects positional arguments, got named argument '%s'", aliasName, named.Name)
+				c.checkNode(named.Value)
+				continue
+			}
+			actual := c.checkNode(arg)
+			if i < len(t.Elems) {
+				expected := t.Elems[i]
+				if !expected.Equals(actual) && !c.isTypedEmptyLiteralAssignment(arg, expected, actual) {
+					c.errorf(arg.Pos(), "argument %d to %s() has type %s, expected %s", i+1, aliasName, actual, expected)
+				}
+			}
+			ordered = append(ordered, arg)
+		}
+		e.TupleCtor = true
+		e.TupleCtorArgs = ordered
+		return t
+
+	default:
+		c.errorf(e.Pos(), "type alias '%s' (%s) cannot be called as a constructor", aliasName, target)
+		return target
+	}
 }
 
 func (c *Checker) checkSetConstructor(e *ast.CallExpr) ZType {
@@ -3534,24 +3768,110 @@ func isHashmapKeyType(t ZType) bool {
 	}
 }
 
-func (c *Checker) isTypedEmptySliceAssignment(value ast.Node, targetType ZType, valueType ZType) bool {
-	lit, ok := value.(*ast.ArrayLitExpr)
-	if !ok || len(lit.Elements) != 0 {
+func (c *Checker) isTypedEmptyLiteralAssignment(value ast.Node, targetType ZType, valueType ZType) bool {
+	// Empty array literal [] assigned to Array(T)
+	if lit, ok := value.(*ast.ArrayLitExpr); ok && len(lit.Elements) == 0 {
+		targetSlice, ok := targetType.(*SliceType)
+		if !ok {
+			return false
+		}
+		valueSlice, ok := valueType.(*SliceType)
+		if !ok {
+			return false
+		}
+		if !valueSlice.Elem.Equals(TypeVoid) || targetSlice.Elem.Equals(TypeVoid) {
+			return false
+		}
+		lit.GoType = goTypeName(targetType)
+		return true
+	}
+
+	// Empty hashmap literal {} assigned to Hashmap(K, V)
+	if lit, ok := value.(*ast.HashmapLitExpr); ok {
+		targetHM, ok := targetType.(*HashmapType)
+		if !ok || targetHM.Key.Equals(TypeVoid) || targetHM.Value.Equals(TypeVoid) {
+			return false
+		}
+		valueHM, ok := valueType.(*HashmapType)
+		if !ok {
+			return false
+		}
+		if len(lit.Entries) == 0 {
+			if !valueHM.Key.Equals(TypeVoid) || !valueHM.Value.Equals(TypeVoid) {
+				return false
+			}
+			c.annotateHashmapLit(lit, targetHM.Key, targetHM.Value)
+			return true
+		}
+		// Non-empty hashmap literal whose entry values are untyped empty literals (e.g. {"a": []})
+		if targetHM.Key.Equals(valueHM.Key) {
+			allMatch := true
+			for _, entry := range lit.Entries {
+				if !c.isTypedEmptyLiteralAssignment(entry.Value, targetHM.Value, valueHM.Value) {
+					allMatch = false
+					break
+				}
+			}
+			if allMatch {
+				c.annotateHashmapLit(lit, targetHM.Key, targetHM.Value)
+				return true
+			}
+		}
 		return false
 	}
-	targetSlice, ok := targetType.(*SliceType)
-	if !ok {
-		return false
+
+	// Zero-type-arg Hashmap() or Hashmap(default=val) assigned to Hashmap(K, V)
+	if call, ok := value.(*ast.CallExpr); ok && !call.HashmapCtor {
+		if ident, ok := call.Callee.(*ast.IdentExpr); ok && ident.Name == "Hashmap" {
+			targetHM, ok := targetType.(*HashmapType)
+			if !ok || targetHM.Key.Equals(TypeVoid) || targetHM.Value.Equals(TypeVoid) {
+				return false
+			}
+			valueHM, ok := valueType.(*HashmapType)
+			if !ok || !valueHM.Key.Equals(TypeVoid) || !valueHM.Value.Equals(TypeVoid) {
+				return false
+			}
+			if !isHashmapKeyType(targetHM.Key) {
+				c.errorf(call.Pos(), "invalid hashmap key type: %s", targetHM.Key)
+			}
+			if call.HashmapDefaultVal != nil {
+				defType := c.checkNode(call.HashmapDefaultVal)
+				if !c.isTypedEmptyLiteralAssignment(call.HashmapDefaultVal, targetHM.Value, defType) && !targetHM.Value.Equals(defType) {
+					c.errorf(call.HashmapDefaultVal.Pos(), "hashmap default type mismatch: expected %s, got %s", targetHM.Value, defType)
+				}
+			}
+			c.annotateHashmapCtor(call, targetHM.Key, targetHM.Value)
+			return true
+		}
 	}
-	valueSlice, ok := valueType.(*SliceType)
-	if !ok {
-		return false
+
+	return false
+}
+
+func (c *Checker) checkUntypedEmptyHashmap(value ast.Node, valType ZType) {
+	hm, ok := valType.(*HashmapType)
+	if !ok || !hm.Key.Equals(TypeVoid) || !hm.Value.Equals(TypeVoid) {
+		return
 	}
-	if !valueSlice.Elem.Equals(TypeVoid) || targetSlice.Elem.Equals(TypeVoid) {
-		return false
+	if _, isLit := value.(*ast.HashmapLitExpr); isLit {
+		c.errorf(value.Pos(), "cannot infer type for empty hashmap literal {}; add a type annotation (e.g. var m: Hashmap(Str, Int) = {};)")
+		return
 	}
-	lit.GoType = goTypeName(targetType)
-	return true
+	if call, isCall := value.(*ast.CallExpr); isCall && !call.HashmapCtor {
+		if ident, ok := call.Callee.(*ast.IdentExpr); ok && ident.Name == "Hashmap" {
+			c.errorf(value.Pos(), "Hashmap() expects 2 type arguments or an explicit Hashmap type annotation")
+		}
+	}
+}
+
+func (c *Checker) reportTypeMismatch(pos token.Pos, value ast.Node, actual, expected ZType) {
+	if lit, ok := value.(*ast.ArrayLitExpr); ok && len(lit.Elements) == 0 {
+		if _, ok := expected.(*HashmapType); ok {
+			c.errorf(pos, "type mismatch: cannot assign %s to %s (use {} for an empty hashmap)", actual, expected)
+			return
+		}
+	}
+	c.errorf(pos, "type mismatch: cannot assign %s to %s", actual, expected)
 }
 
 func (c *Checker) checkObjConstructor(e *ast.CallExpr, name string) ZType {
@@ -3577,7 +3897,7 @@ func (c *Checker) checkObjConstructor(e *ast.CallExpr, name string) ZType {
 		}
 		actual := c.checkNode(named.Value)
 		if !expected.Equals(actual) {
-			if !c.isTypedEmptySliceAssignment(named.Value, expected, actual) {
+			if !c.isTypedEmptyLiteralAssignment(named.Value, expected, actual) {
 				c.errorf(named.Pos(), "field '%s': expected %s, got %s", named.Name, expected, actual)
 			}
 		}
@@ -3816,7 +4136,13 @@ func (c *Checker) checkIfExpr(e *ast.IfExpr) ZType {
 
 	// For else-if chains, the elseType comes from the nested IfExpr
 	if !thenType.Equals(elseType) {
-		c.errorf(e.Pos(), "if-expression branches must have same type: then is %s, else is %s", thenType, elseType)
+		if c.isTypedEmptyLiteralAssignment(e.Else, thenType, elseType) {
+			elseType = thenType
+		} else if c.isTypedEmptyLiteralAssignment(e.Then, elseType, thenType) {
+			thenType = elseType
+		} else {
+			c.errorf(e.Pos(), "if-expression branches must have same type: then is %s, else is %s", thenType, elseType)
+		}
 	}
 
 	e.GoType = goTypeName(thenType)
@@ -3836,6 +4162,16 @@ func (c *Checker) checkMatchExpr(e *ast.MatchExpr) ZType {
 		if i == 0 {
 			firstType = armType
 		} else if !armType.Equals(firstType) {
+			if c.isTypedEmptyLiteralAssignment(arm.Value, firstType, armType) {
+				continue
+			}
+			if c.isTypedEmptyLiteralAssignment(e.Arms[0].Value, armType, firstType) {
+				for j := 1; j < i; j++ {
+					c.isTypedEmptyLiteralAssignment(e.Arms[j].Value, armType, firstType)
+				}
+				firstType = armType
+				continue
+			}
 			c.errorf(arm.Value.Pos(), "match expression arms must have same type: first arm is %s, this arm is %s", firstType, armType)
 		}
 	}

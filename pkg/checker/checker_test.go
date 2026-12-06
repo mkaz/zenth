@@ -1066,3 +1066,58 @@ func TestAssertOptionalMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestHashmapLiteralsAndTypeAliasConstructors(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"alias hashmap ctor", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { var g = Grid(); g[Tuple(0, 0)] = "#"; }`},
+		{"alias hashmap ctor with default", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { var g = Grid(default="."); let v = g[Tuple(0, 0)]; }`},
+		{"alias empty map literal", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { var g: Grid = {}; g[Tuple(1, 2)] = "x"; }`},
+		{"alias zero-arg Hashmap()", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { var g: Grid = Hashmap(); g[Tuple(1, 2)] = "x"; }`},
+		{"alias zero-arg Hashmap(default)", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { var g: Grid = Hashmap(default="."); }`},
+		{"non-empty hashmap literal", `fn main() { let m = {"a": 1, "b": 2}; let n = m["a"]; }`},
+		{"tuple alias ctor", `type Coord = Tuple(Int, Int); type Grid = Hashmap(Coord, Str); fn main() { var g = Grid(); g[Coord(1, 2)] = "ok"; }`},
+		{"named tuple alias ctor", `type Pt = Tuple(x: Int, y: Int); fn main() { let p = Pt(x=1, y=2); let a = p.x; }`},
+		{"set alias ctor", `type Visited = Set(Tuple(Int, Int)); fn main() { var v = Visited(); v.add(Tuple(0, 0)); }`},
+		{"array alias ctor", `type Nums = Array(Int); fn main() { var xs = Nums(); xs.add(1); }`},
+		{"empty map literal in return and arg", `type Grid = Hashmap(Tuple(Int, Int), Str); fn mk() -> Grid { return {}; } fn sz(g: Grid) -> Int { return Len(g); } fn main() { let _ = sz({}); let _ = mk(); }`},
+		{"nested empty array in map literal", `fn main() { let m: Hashmap(Str, Array(Int)) = {"a": []}; }`},
+		{"default empty array in Hashmap", `fn main() { var m = Hashmap(Str, Array(Int), default=[]); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"untyped empty map literal", `fn main() { let m = {}; }`, "cannot infer type for empty hashmap literal"},
+		{"untyped zero-arg Hashmap()", `fn main() { let m = Hashmap(); }`, "Hashmap() expects 2 type arguments"},
+		{"empty array assigned to hashmap", `type Grid = Hashmap(Tuple(Int, Int), Str); fn main() { let g: Grid = []; }`, "use {} for an empty hashmap"},
+		{"let instead of type for alias", `let Grid = Hashmap(Tuple(Int, Int), Str); fn main() { let g: Grid = {}; }`, "use 'type Grid = ...;' to define a type alias"},
+		{"hashmap alias extra pos arg", `type Grid = Hashmap(Str, Int); fn main() { let g = Grid(1); }`, "Grid() expects no positional arguments, got 1"},
+		{"hashmap alias bad default type", `type Grid = Hashmap(Str, Int); fn main() { let g = Grid(default="no"); }`, "hashmap default type mismatch"},
+		{"hashmap lit key mismatch", `fn main() { let m = {"a": 1, 2: 3}; }`, "hashmap key type mismatch"},
+		{"hashmap lit val mismatch", `fn main() { let m = {"a": 1, "b": "two"}; }`, "hashmap value type mismatch"},
+		{"hashmap lit invalid key", `fn main() { let m = {[1]: "a"}; }`, "invalid hashmap key type"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}
