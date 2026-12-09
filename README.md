@@ -120,6 +120,16 @@ cp -r extras/sublime ~/Library/Application\ Support/Sublime\ Text/Packages/Zenth
 
 See [`extras/sublime/README.md`](extras/sublime/README.md) for Linux/Windows paths, `.sublime-package` packaging, and build system details.
 
+### Visual Studio Code
+
+A VS Code language extension (syntax highlighting, language configuration, snippets, and compiler problem matcher) is included in `extras/vscode/`. Copy or symlink it into your VS Code extensions directory:
+
+```sh
+cp -r extras/vscode ~/.vscode/extensions/mkaz.zenth-0.1.0
+```
+
+See [`extras/vscode/README.md`](extras/vscode/README.md) for Windows paths, `.vsix` packaging, and `tasks.json` integration.
+
 ### LLMs
 
 A skill is available at `extras/skill` to provide guidance to your LLM on how to

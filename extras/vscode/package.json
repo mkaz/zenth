@@ -1,0 +1,76 @@
+{
+  "name": "zenth",
+  "displayName": "Zenth",
+  "description": "Syntax highlighting, language configuration, and code snippets for the Zenth programming language (.zn)",
+  "version": "0.1.0",
+  "publisher": "mkaz",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mkaz/zenth.git"
+  },
+  "homepage": "https://mkaz.github.io/zenth/",
+  "bugs": {
+    "url": "https://github.com/mkaz/zenth/issues"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "zenth",
+    "zn",
+    "language",
+    "syntax",
+    "snippets"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "zenth",
+        "aliases": [
+          "Zenth",
+          "zenth"
+        ],
+        "extensions": [
+          ".zn"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "zenth",
+        "scopeName": "source.zenth",
+        "path": "./syntaxes/zenth.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "zenth",
+        "path": "./snippets/zenth.json"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "zenth",
+        "owner": "zenth",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(?:error:\\s*)?\\s*(.+\\.zn):(\\d+):(\\d+):\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      }
+    ]
+  }
+}

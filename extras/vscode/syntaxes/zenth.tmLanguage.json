@@ -1,0 +1,413 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Zenth",
+  "scopeName": "source.zenth",
+  "fileTypes": ["zn"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#types" },
+    { "include": "#builtins" },
+    { "include": "#operators" },
+    { "include": "#calls-and-types" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.zenth",
+          "begin": "//",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.comment.zenth" }
+          },
+          "end": "$"
+        },
+        {
+          "name": "comment.line.number-sign.zenth",
+          "begin": "#",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.comment.zenth" }
+          },
+          "end": "$"
+        },
+        {
+          "name": "comment.block.zenth",
+          "begin": "/\\*",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.comment.begin.zenth" }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.comment.end.zenth" }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.zenth",
+          "begin": "\"\"\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.zenth" }
+          },
+          "end": "\"\"\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.zenth" }
+          },
+          "patterns": [
+            { "include": "#string-escapes-double" },
+            { "include": "#string-interpolation" }
+          ]
+        },
+        {
+          "name": "string.quoted.double.zenth",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.zenth" }
+          },
+          "end": "(\")|(?=$)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.zenth" }
+          },
+          "patterns": [
+            { "include": "#string-escapes-double" },
+            { "include": "#string-interpolation-inline" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.zenth",
+          "begin": "'",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.zenth" }
+          },
+          "end": "(')|(?=$)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.zenth" }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.zenth",
+              "match": "\\\\[nt\\\\'0]"
+            }
+          ]
+        }
+      ]
+    },
+    "string-escapes-double": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.zenth",
+          "match": "\\\\[nt\\\\\"0{}]"
+        }
+      ]
+    },
+    "string-interpolation": {
+      "patterns": [
+        {
+          "name": "meta.embedded.expression.zenth",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.template-expression.begin.zenth" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.template-expression.end.zenth" }
+          },
+          "patterns": [
+            { "include": "#interpolation-braces" },
+            { "include": "$self" }
+          ]
+        }
+      ]
+    },
+    "string-interpolation-inline": {
+      "patterns": [
+        {
+          "name": "meta.embedded.expression.zenth",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.template-expression.begin.zenth" }
+          },
+          "end": "(\\})|(?=$)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template-expression.end.zenth" }
+          },
+          "patterns": [
+            { "include": "#interpolation-braces" },
+            { "include": "$self" }
+          ]
+        }
+      ]
+    },
+    "interpolation-braces": {
+      "patterns": [
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.block.begin.zenth" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.block.end.zenth" }
+          },
+          "patterns": [
+            { "include": "#interpolation-braces" },
+            { "include": "$self" }
+          ]
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.function.zenth" },
+            "2": { "name": "entity.name.function.zenth" }
+          }
+        },
+        {
+          "match": "\\b(fn)\\b(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "storage.type.function.zenth" }
+          }
+        },
+        {
+          "match": "\\b(obj)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.struct.zenth" },
+            "2": { "name": "entity.name.type.struct.zenth" }
+          }
+        },
+        {
+          "match": "\\b(enum)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.enum.zenth" },
+            "2": { "name": "entity.name.type.enum.zenth" }
+          }
+        },
+        {
+          "match": "\\b(interface)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.interface.zenth" },
+            "2": { "name": "entity.name.type.interface.zenth" }
+          }
+        },
+        {
+          "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.zenth" },
+            "2": { "name": "entity.name.type.alias.zenth" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.zenth",
+          "match": "\\b(?:if|else|for|loop|in|match|return|break|continue)\\b"
+        },
+        {
+          "name": "keyword.control.import.zenth",
+          "match": "\\b(?:import|import_go|as)\\b"
+        },
+        {
+          "name": "storage.modifier.zenth",
+          "match": "\\b(?:let|var|const)\\b"
+        },
+        {
+          "name": "storage.type.zenth",
+          "match": "\\b(?:fn|obj|enum|interface|type)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.zenth",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.zenth",
+          "match": "\\bnil\\b"
+        },
+        {
+          "name": "constant.language.zenth",
+          "match": "\\b(?:INT_MAX|INT_MIN)\\b"
+        },
+        {
+          "name": "variable.language.self.zenth",
+          "match": "\\bself\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.zenth",
+          "match": "\\b\\d[\\d_]*\\.\\d[\\d_]*\\b"
+        },
+        {
+          "name": "constant.numeric.integer.zenth",
+          "match": "\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.builtin.zenth",
+          "match": "\\b(?:Int|Float|Bool|Str|Byte|Date|File|Array|Tuple|Hashmap|Set|Fn)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.zenth",
+          "match": "\\b(?:Print|Println|Input|Len|Str|Int|Float|Ord|Chr|File|Env|Exit|Range|Rangei|Zip|Assert|AssertEq|Date|Hashmap|Set|Tuple|Abs|Min|Max|Clamp|Round|Floor|Ceil|Pow|Sqrt|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Asinh|Acosh|Atanh|Log|Log2|Log10|Log1p|Exp|Exp2|Expm1|Cbrt|Trunc|Hypot|Mod|Dim|Copysign|Remainder|IsNaN|Signbit|NaN|Inf|IsInf|Pow10|Erf|Erfc|Gamma|Lgamma)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "support.class.builtin.zenth",
+          "match": "\\bArgs\\b(?=\\s*\\.)"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.arrow.zenth",
+          "match": "->|=>"
+        },
+        {
+          "name": "keyword.operator.increment-decrement.zenth",
+          "match": "\\+\\+|--"
+        },
+        {
+          "name": "keyword.operator.assignment.zenth",
+          "match": "\\+=|-=|\\*=|/=|:="
+        },
+        {
+          "name": "keyword.operator.comparison.zenth",
+          "match": "==|!=|<=|>="
+        },
+        {
+          "name": "keyword.operator.logical.zenth",
+          "match": "&&|\\|\\|"
+        },
+        {
+          "name": "keyword.operator.comparison.zenth",
+          "match": "[<>]"
+        },
+        {
+          "name": "keyword.operator.logical.zenth",
+          "match": "!"
+        },
+        {
+          "name": "keyword.operator.assignment.zenth",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.zenth",
+          "match": "[+\\-*/%]"
+        },
+        {
+          "name": "keyword.operator.bitwise.zenth",
+          "match": "[&|]"
+        }
+      ]
+    },
+    "calls-and-types": {
+      "patterns": [
+        {
+          "match": "(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "punctuation.accessor.dot.zenth" },
+            "2": { "name": "entity.name.function.zenth" }
+          }
+        },
+        {
+          "match": "\\b([A-Z][A-Za-z0-9_]*)(\\.)([A-Z][A-Za-z0-9_]*)\\b(?!\\s*\\()",
+          "captures": {
+            "1": { "name": "entity.name.type.zenth" },
+            "2": { "name": "punctuation.accessor.dot.zenth" },
+            "3": { "name": "variable.other.enummember.zenth" }
+          }
+        },
+        {
+          "name": "entity.name.function.zenth",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.type.zenth",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        },
+        {
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)\\b(?!\\s*\\()",
+          "captures": {
+            "1": { "name": "punctuation.accessor.dot.zenth" },
+            "2": { "name": "variable.other.property.zenth" }
+          }
+        },
+        {
+          "match": "(\\.)(\\d+)\\b",
+          "captures": {
+            "1": { "name": "punctuation.accessor.dot.zenth" },
+            "2": { "name": "constant.numeric.integer.zenth" }
+          }
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.section.block.begin.zenth",
+          "match": "\\{"
+        },
+        {
+          "name": "punctuation.section.block.end.zenth",
+          "match": "\\}"
+        },
+        {
+          "name": "punctuation.section.parens.begin.zenth",
+          "match": "\\("
+        },
+        {
+          "name": "punctuation.section.parens.end.zenth",
+          "match": "\\)"
+        },
+        {
+          "name": "punctuation.section.brackets.begin.zenth",
+          "match": "\\["
+        },
+        {
+          "name": "punctuation.section.brackets.end.zenth",
+          "match": "\\]"
+        },
+        {
+          "name": "punctuation.separator.comma.zenth",
+          "match": ","
+        },
+        {
+          "name": "punctuation.terminator.statement.zenth",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.colon.zenth",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.accessor.dot.zenth",
+          "match": "\\."
+        }
+      ]
+    }
+  }
+}

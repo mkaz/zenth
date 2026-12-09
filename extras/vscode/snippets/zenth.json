@@ -1,0 +1,221 @@
+{
+  "Main Function": {
+    "prefix": "main",
+    "body": [
+      "fn main() {",
+      "    $0",
+      "}"
+    ],
+    "description": "Create a Zenth main entry point"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:param}: ${3:Int}) -> ${4:Int} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Define a function with a return type"
+  },
+  "Void Function": {
+    "prefix": "fnv",
+    "body": [
+      "fn ${1:name}(${2:param}: ${3:Str}) {",
+      "    $0",
+      "}"
+    ],
+    "description": "Define a void function"
+  },
+  "Test Function": {
+    "prefix": "test",
+    "body": [
+      "fn test_${1:name}() {",
+      "    $0",
+      "}"
+    ],
+    "description": "Define a Zenth test function"
+  },
+  "Object": {
+    "prefix": "obj",
+    "body": [
+      "obj ${1:Name} {",
+      "    ${2:field}: ${3:Str};",
+      "",
+      "    fn ${4:method}() -> ${5:Str} {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Define an object with fields and a method"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "    ${2:VariantA};",
+      "    ${3:VariantB};",
+      "}"
+    ],
+    "description": "Define a string-backed enum"
+  },
+  "Type Alias": {
+    "prefix": "type",
+    "body": [
+      "type ${1:Name} = ${2:Type};"
+    ],
+    "description": "Define a type alias"
+  },
+  "If Statement": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition} {",
+      "    $0",
+      "}"
+    ],
+    "description": "If statement"
+  },
+  "If / Else Statement": {
+    "prefix": "ife",
+    "body": [
+      "if ${1:condition} {",
+      "    $2",
+      "} else {",
+      "    $0",
+      "}"
+    ],
+    "description": "If / else statement"
+  },
+  "If Expression": {
+    "prefix": "ifex",
+    "body": [
+      "let ${1:value} = if ${2:condition} { ${3:a} } else { ${4:b} };"
+    ],
+    "description": "Inline if/else expression"
+  },
+  "For Loop (C-style)": {
+    "prefix": "fori",
+    "body": [
+      "for var ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++ {",
+      "    $0",
+      "}"
+    ],
+    "description": "C-style indexed for loop"
+  },
+  "For-In Loop": {
+    "prefix": "forin",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Iterate over items"
+  },
+  "For-In With Index": {
+    "prefix": "foridx",
+    "body": [
+      "for ${1:i}, ${2:item} in ${3:items} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Iterate with index and value"
+  },
+  "For-In Range": {
+    "prefix": "forr",
+    "body": [
+      "for ${1:i} in Range(${2:0}, ${3:10}) {",
+      "    $0",
+      "}"
+    ],
+    "description": "Iterate over a Range"
+  },
+  "Match Statement": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "    ${2:pattern} => ${3:Println(\"matched\")};",
+      "    _ => ${4:Println(\"other\")};",
+      "}"
+    ],
+    "description": "Match statement with wildcard arm"
+  },
+  "Match Expression": {
+    "prefix": "matche",
+    "body": [
+      "let ${1:result} = match ${2:value} {",
+      "    ${3:pattern} => ${4:\"matched\"},",
+      "    _ => ${5:\"other\"}",
+      "};"
+    ],
+    "description": "Match expression returning a value"
+  },
+  "Println": {
+    "prefix": ["pr", "println"],
+    "body": [
+      "Println(\"${1:message}\");"
+    ],
+    "description": "Print a line to stdout"
+  },
+  "Import": {
+    "prefix": "imp",
+    "body": [
+      "import \"${1:module}\";"
+    ],
+    "description": "Import a Zenth or standard library module"
+  },
+  "Import Go Package": {
+    "prefix": "impgo",
+    "body": [
+      "import_go \"${1:package}\";"
+    ],
+    "description": "Import a Go package"
+  },
+  "Hashmap": {
+    "prefix": "hm",
+    "body": [
+      "var ${1:scores} = Hashmap(${2:Str}, ${3:Int});"
+    ],
+    "description": "Create a mutable Hashmap"
+  },
+  "Hashmap With Default": {
+    "prefix": "hmd",
+    "body": [
+      "var ${1:counts} = Hashmap(${2:Str}, ${3:Int}, default=${4:0});"
+    ],
+    "description": "Create a mutable Hashmap with a default value"
+  },
+  "Set": {
+    "prefix": "set",
+    "body": [
+      "var ${1:seen} = Set(${2:Str});"
+    ],
+    "description": "Create a mutable Set"
+  },
+  "CLI Flag": {
+    "prefix": "flag",
+    "body": [
+      "let ${1:name} = Args.flag(default=${2:\"value\"});"
+    ],
+    "description": "Declare a command-line flag via Args.flag"
+  },
+  "File Handle": {
+    "prefix": "file",
+    "body": [
+      "let ${1:f} = File(\"${2:input.txt}\");"
+    ],
+    "description": "Open a Zenth File handle"
+  },
+  "Assert": {
+    "prefix": "assert",
+    "body": [
+      "Assert(${1:condition});"
+    ],
+    "description": "Assert that a condition is true"
+  },
+  "AssertEq": {
+    "prefix": "asserteq",
+    "body": [
+      "AssertEq(${1:got}, ${2:expected});"
+    ],
+    "description": "Assert that two values are equal"
+  }
+}
