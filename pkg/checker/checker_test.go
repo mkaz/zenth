@@ -1121,3 +1121,54 @@ func TestHashmapLiteralsAndTypeAliasConstructors(t *testing.T) {
 		})
 	}
 }
+
+func TestObjValueSemanticsChecker(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"comparable obj eq", `obj Pt { x: Int; y: Int; } fn main() { let a = Pt(x=1, y=2); let b = Pt(x=1, y=2); let _ = a == b; let _ = a != b; }`},
+		{"nested comparable obj eq", `obj Pt { x: Int; y: Int; } obj Line { a: Pt; b: Pt; } fn main() { let l = Line(a=Pt(x=0, y=0), b=Pt(x=1, y=1)); let _ = l == l; }`},
+		{"obj set and array exists", `obj Pt { x: Int; y: Int; } fn main() { var s = Set(Pt); s.add(Pt(x=1, y=2)); let _ = s.exists(Pt(x=1, y=2)); let arr = [Pt(x=1, y=2)]; let _ = arr.exists(Pt(x=1, y=2)); }`},
+		{"indirect recursive obj via Array", `obj Node { val: Int; children: Array(Node); } fn main() { let n = Node(val=1, children=[]); Println(Str(n.val)); }`},
+		{"forward referenced obj field", `obj Outer { inner: Inner; } obj Inner { x: Int; } fn main() { let o = Outer(inner=Inner(x=5)); Println(Str(o.inner.x)); }`},
+		{"obj AssertEq", `obj Pt { x: Int; y: Int; } fn main() { AssertEq(Pt(x=1, y=2), Pt(x=1, y=2)); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"nil var obj", `obj Pt { x: Int; } fn main() { var p: Pt = nil; }`, "cannot use nil as Pt"},
+		{"nil assign obj", `obj Pt { x: Int; } fn main() { var p = Pt(x=1); p = nil; }`, "cannot use nil as Pt"},
+		{"nil return obj", `obj Pt { x: Int; } fn mk() -> Pt { return nil; } fn main() { let _ = mk(); }`, "cannot use nil as Pt"},
+		{"nil arg obj", `obj Pt { x: Int; } fn take(p: Pt) {} fn main() { take(nil); }`, "cannot use nil as Pt"},
+		{"nil eq obj", `obj Pt { x: Int; } fn main() { let p = Pt(x=1); let _ = p == nil; }`, "cannot compare Pt with nil"},
+		{"direct recursive obj", `obj Node { val: Int; next: Node; } fn main() {}`, "invalid recursive obj type 'Node'"},
+		{"mutually recursive obj", `obj A { b: B; } obj B { a: A; } fn main() {}`, "invalid recursive obj type"},
+		{"non-comparable obj eq", `obj Bag { items: Array(Int); } fn main() { let a = Bag(items=[1]); let b = Bag(items=[1]); let _ = a == b; }`, "non-comparable fields"},
+		{"non-comparable obj exists", `obj Bag { items: Array(Int); } fn main() { let arr = [Bag(items=[1])]; let _ = arr.exists(Bag(items=[1])); }`, "non-comparable fields"},
+		{"non-comparable obj AssertEq", `obj Bag { items: Array(Int); } fn main() { AssertEq(Bag(items=[1]), Bag(items=[1])); }`, "non-comparable fields"},
+		{"non-comparable obj Hashmap key", `obj Bag { items: Array(Int); } fn main() { var m = Hashmap(Bag, Int); }`, "invalid hashmap key type"},
+		{"non-comparable obj Set elem", `obj Bag { items: Array(Int); } fn main() { var s = Set(Bag); }`, "set element type must be comparable"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}

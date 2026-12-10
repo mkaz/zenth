@@ -158,8 +158,39 @@ func TestObjMethod(t *testing.T) {
 		}
 	`
 	out := generate(t, src)
-	assertContains(t, out, "func (self *Rect) Area() float64")
+	assertContains(t, out, "func (self Rect) Area() float64")
 	assertContains(t, out, "self.W * self.H")
+}
+
+func TestObjMutatingMethod(t *testing.T) {
+	src := `
+		obj Counter {
+			n: Int;
+
+			fn get() -> Int {
+				return self.n;
+			}
+
+			fn inc() {
+				self.n += 1;
+			}
+
+			fn inc_and_copy() -> Counter {
+				self.inc();
+				return self;
+			}
+		}
+		fn main() {
+			var c = Counter(n=0);
+			let snap = c.inc_and_copy();
+			Println(Str(snap.get()));
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, "func (self Counter) Get() int")
+	assertContains(t, out, "func (self *Counter) Inc()")
+	assertContains(t, out, "func (self *Counter) Inc_and_copy() Counter")
+	assertContains(t, out, "return (*self)")
 }
 
 // ---------- Enum Declarations ----------
@@ -404,7 +435,8 @@ func TestObjConstructor(t *testing.T) {
 		}
 	`
 	out := generate(t, src)
-	assertContains(t, out, "&Point{")
+	assertContains(t, out, "Point{")
+	assertNotContains(t, out, "&Point{")
 	assertContains(t, out, "X: 1.0")
 	assertContains(t, out, "Y: 2.0")
 }
@@ -465,8 +497,8 @@ func TestObjAutoString(t *testing.T) {
 		}
 	`
 	out := generate(t, src)
-	// Auto-generated String() method for the object
-	assertContains(t, out, "func (self *Point) String() string")
+	// Auto-generated String() method uses a value receiver
+	assertContains(t, out, "func (self Point) String() string")
 }
 
 // ---------- Interface Declarations ----------

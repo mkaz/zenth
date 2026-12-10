@@ -71,9 +71,7 @@ type Generator struct {
 	needsSetExists                bool
 	needsStrCounts                bool
 	needsSliceCounts              bool
-	needsSlicePtrCounts           bool
 	needsSetCounts                bool
-	needsSetPtrCounts             bool
 	needsSliceMax                 bool
 	needsSliceMin                 bool
 	needsSliceSum                 bool
@@ -118,6 +116,7 @@ type Generator struct {
 	needsFromJsonAs               bool
 	builtinModules                map[string]string
 	flagDecls                     []flagDecl
+	inPtrReceiver                 bool
 	tempCounter                   int
 }
 
@@ -1074,26 +1073,10 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("}")
 		g.writeln("")
 	}
-	if g.needsSlicePtrCounts {
-		g.writeln("func zenth_slice_ptr_counts[T comparable](s []*T) map[T]int {")
-		g.writeln("\tm := make(map[T]int)")
-		g.writeln("\tfor _, v := range s { m[*v]++ }")
-		g.writeln("\treturn m")
-		g.writeln("}")
-		g.writeln("")
-	}
 	if g.needsSetCounts {
 		g.writeln("func zenth_set_counts[T comparable](s map[T]struct{}) map[T]int {")
 		g.writeln("\tm := make(map[T]int, len(s))")
 		g.writeln("\tfor k := range s { m[k] = 1 }")
-		g.writeln("\treturn m")
-		g.writeln("}")
-		g.writeln("")
-	}
-	if g.needsSetPtrCounts {
-		g.writeln("func zenth_set_ptr_counts[T comparable](s map[*T]struct{}) map[T]int {")
-		g.writeln("\tm := make(map[T]int, len(s))")
-		g.writeln("\tfor k := range s { m[*k]++ }")
 		g.writeln("\treturn m")
 		g.writeln("}")
 		g.writeln("")
@@ -1732,7 +1715,11 @@ func (g *Generator) genFnDecl(f *ast.FnDecl) {
 	g.writeIndent()
 	g.write("func ")
 	if f.OwnerObj != "" {
-		g.write("(self *")
+		if f.MutatesSelf {
+			g.write("(self *")
+		} else {
+			g.write("(self ")
+		}
 		g.write(f.OwnerObj)
 		g.write(") ")
 		g.write(exportName(f.Name))
@@ -1763,6 +1750,9 @@ func (g *Generator) genFnDecl(f *ast.FnDecl) {
 	savedTopLevel := g.topLevel
 	g.topLevel = false
 	defer func() { g.topLevel = savedTopLevel }()
+	savedPtrRecv := g.inPtrReceiver
+	g.inPtrReceiver = f.OwnerObj != "" && f.MutatesSelf
+	defer func() { g.inPtrReceiver = savedPtrRecv }()
 	if f.Name == "main" && f.OwnerObj == "" {
 		// Generate body into temp buffer so we know if flag() was used
 		oldBuf := g.buf
@@ -1838,10 +1828,8 @@ func (g *Generator) genEnumDecl(e *ast.EnumDecl) {
 }
 
 func (g *Generator) genDefaultObjStringMethod(s *ast.ObjDecl) {
-	g.writef("func (self *%s) String() string {\n", s.Name)
+	g.writef("func (self %s) String() string {\n", s.Name)
 	g.indent++
-	g.writeIndent()
-	g.writef("if self == nil { return %q }\n", s.Name+"(nil)")
 
 	if len(s.Fields) == 0 {
 		g.writeIndent()
@@ -2041,6 +2029,47 @@ func (g *Generator) genArrayDestructStmt(s *ast.ArrayDestructStmt) {
 }
 
 func (g *Generator) genAssignStmt(s *ast.AssignStmt) {
+	// Mutating a field on a value obj stored in a hashmap (e.g. m[k].x = 5 or m[k].pos.x += 1)
+	// requires read-modify-write because Go map values are not addressable.
+	if idx, fields := findHashmapIndexRoot(s.Target); idx != nil && len(fields) > 0 {
+		tc := g.tempCounter
+		g.tempCounter++
+		g.writeIndent()
+		g.write("{ ")
+		g.writef("__zhm%d := ", tc)
+		g.genExpr(idx.Object)
+		g.write("; ")
+		g.writef("__zkey%d := ", tc)
+		g.genHashmapKeyExpr(idx)
+		g.write("; ")
+		if idx.HashmapDefaultVal != nil {
+			g.needsMapget = true
+			g.writef("__zval%d := zenth_mapget(__zhm%d, __zkey%d, ", tc, tc, tc)
+			g.genExpr(idx.HashmapDefaultVal)
+			g.write("); ")
+		} else {
+			g.writef("__zval%d := __zhm%d[__zkey%d]; ", tc, tc, tc)
+		}
+		g.writef("__zval%d", tc)
+		for _, f := range fields {
+			g.write("." + f)
+		}
+		switch s.Op {
+		case token.Assign:
+			g.write(" = ")
+		case token.PlusAssign:
+			g.write(" += ")
+		case token.MinusAssign:
+			g.write(" -= ")
+		case token.StarAssign:
+			g.write(" *= ")
+		case token.SlashAssign:
+			g.write(" /= ")
+		}
+		g.genExpr(s.Value)
+		g.writef("; __zhm%d[__zkey%d] = __zval%d }\n", tc, tc, tc)
+		return
+	}
 	// For compound ops on hashmap index with default, emit init-if-missing first
 	if s.Op != token.Assign {
 		if idx, ok := s.Target.(*ast.IndexExpr); ok && idx.HashmapDefaultVal != nil {
@@ -2082,12 +2111,9 @@ func (g *Generator) genAssignStmt(s *ast.AssignStmt) {
 }
 
 // genHashmapKeyExpr generates the key expression for hashmap indexing,
-// handling obj keys (dereference) and tuple keys (struct conversion).
+// handling tuple keys (struct conversion).
 func (g *Generator) genHashmapKeyExpr(idx *ast.IndexExpr) {
-	if idx.HashmapObjKey {
-		g.write("*")
-		g.genExpr(idx.Index)
-	} else if idx.HashmapTupleStruct != "" {
+	if idx.HashmapTupleStruct != "" {
 		g.tupleStructs[idx.HashmapTupleStruct] = idx.HashmapTupleFieldTypes
 		g.writef("zenth_to_%s(", idx.HashmapTupleStruct)
 		g.genExpr(idx.Index)
@@ -2357,16 +2383,7 @@ func (g *Generator) genForInStmt(s *ast.ForInStmt) {
 			goto hashmapDone
 		}
 		g.write("for ")
-		if s.IterHashmapObjKey {
-			// Obj keys are stored as struct values in Go maps;
-			// iterate with a temp name and convert to pointer below.
-			if s.Index != "" {
-				g.write("_objkey_, ")
-				g.write(s.Value)
-			} else {
-				g.write("_objkey_")
-			}
-		} else if s.IterHashmapTupleStruct != "" {
+		if s.IterHashmapTupleStruct != "" {
 			// Tuple keys are stored as struct values in Go maps;
 			// iterate with a temp name and convert back to []interface{} below.
 			g.tupleStructs[s.IterHashmapTupleStruct] = s.IterHashmapTupleFieldTypes
@@ -2398,15 +2415,7 @@ func (g *Generator) genForInStmt(s *ast.ForInStmt) {
 		g.genExpr(s.Iterable)
 		g.write(" {\n")
 		g.indent++
-		if s.IterHashmapObjKey {
-			// Convert struct value key to pointer for Zenth usage
-			keyVar := s.Value
-			if s.Index != "" {
-				keyVar = s.Index
-			}
-			g.writef("%s := &%s{}\n", keyVar, s.IterHashmapObjType)
-			g.writef("*%s = _objkey_\n", keyVar)
-		} else if s.IterHashmapTupleStruct != "" {
+		if s.IterHashmapTupleStruct != "" {
 			// Convert struct key back to []interface{} for Zenth usage
 			keyVar := s.Value
 			if s.Index != "" {
@@ -2556,6 +2565,38 @@ func (g *Generator) genMatchStmt(s *ast.MatchStmt) {
 }
 
 func (g *Generator) genIncDecStmt(s *ast.IncDecStmt) {
+	// Mutating a field on a value obj stored in a hashmap (e.g. m[k].x++)
+	if idx, fields := findHashmapIndexRoot(s.Operand); idx != nil && len(fields) > 0 {
+		tc := g.tempCounter
+		g.tempCounter++
+		g.writeIndent()
+		g.write("{ ")
+		g.writef("__zhm%d := ", tc)
+		g.genExpr(idx.Object)
+		g.write("; ")
+		g.writef("__zkey%d := ", tc)
+		g.genHashmapKeyExpr(idx)
+		g.write("; ")
+		if idx.HashmapDefaultVal != nil {
+			g.needsMapget = true
+			g.writef("__zval%d := zenth_mapget(__zhm%d, __zkey%d, ", tc, tc, tc)
+			g.genExpr(idx.HashmapDefaultVal)
+			g.write("); ")
+		} else {
+			g.writef("__zval%d := __zhm%d[__zkey%d]; ", tc, tc, tc)
+		}
+		g.writef("__zval%d", tc)
+		for _, f := range fields {
+			g.write("." + f)
+		}
+		if s.Op == token.PlusPlus {
+			g.write("++")
+		} else {
+			g.write("--")
+		}
+		g.writef("; __zhm%d[__zkey%d] = __zval%d }\n", tc, tc, tc)
+		return
+	}
 	// For ++/-- on hashmap index with default, emit init-if-missing first
 	if idx, ok := s.Operand.(*ast.IndexExpr); ok && idx.HashmapDefaultVal != nil {
 		g.writeIndent()
@@ -2684,7 +2725,11 @@ func (g *Generator) genExpr(node ast.Node) {
 		} else if ident, ok := n.Object.(*ast.IdentExpr); ok && g.enums[ident.Name] != nil {
 			g.write(ident.Name + "_" + n.Field)
 		} else {
-			g.genExpr(n.Object)
+			if ident, ok := n.Object.(*ast.IdentExpr); ok && ident.Name == "self" && g.inPtrReceiver {
+				g.write("self")
+			} else {
+				g.genExpr(n.Object)
+			}
 			g.write(".")
 			g.write(goFieldName(n.Field, n.Object))
 		}
@@ -2696,6 +2741,12 @@ func (g *Generator) genExpr(node ast.Node) {
 		case "INT_MIN":
 			g.imports["math"] = ""
 			g.write("math.MinInt64")
+		case "self":
+			if g.inPtrReceiver {
+				g.write("(*self)")
+			} else {
+				g.write("self")
+			}
 		default:
 			g.write(n.Name)
 		}
@@ -3302,7 +3353,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 	}
 	if c.ResolvedObj != "" {
 		if c.LocalObjModule != "" {
-			g.write("&" + c.LocalObjModule + "." + exportName(c.ResolvedObj) + "{")
+			g.write(c.LocalObjModule + "." + exportName(c.ResolvedObj) + "{")
 			first := true
 			for _, arg := range c.Args {
 				if named, ok := arg.(*ast.NamedArgExpr); ok {
@@ -3365,10 +3416,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write("zenth_hashmap_exists(")
 				g.genExpr(field.Object)
 				g.write(", ")
-				if c.HashmapObjKey {
-					g.write("*")
-					g.genExpr(c.Args[0])
-				} else if c.HashmapTupleStruct != "" {
+				if c.HashmapTupleStruct != "" {
 					g.writef("zenth_to_%s(", c.HashmapTupleStruct)
 					g.genExpr(c.Args[0])
 					g.write(")")
@@ -3381,10 +3429,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write("delete(")
 				g.genExpr(field.Object)
 				g.write(", ")
-				if c.HashmapObjKey {
-					g.write("*")
-					g.genExpr(c.Args[0])
-				} else if c.HashmapTupleStruct != "" {
+				if c.HashmapTupleStruct != "" {
 					g.writef("zenth_to_%s(", c.HashmapTupleStruct)
 					g.genExpr(c.Args[0])
 					g.write(")")
@@ -3492,17 +3537,10 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write(")")
 				return
 			case "counts":
-				if c.HashmapObjKey {
-					g.needsSetPtrCounts = true
-					g.write("zenth_set_ptr_counts(")
-					g.genExpr(field.Object)
-					g.write(")")
-				} else {
-					g.needsSetCounts = true
-					g.write("zenth_set_counts(")
-					g.genExpr(field.Object)
-					g.write(")")
-				}
+				g.needsSetCounts = true
+				g.write("zenth_set_counts(")
+				g.genExpr(field.Object)
+				g.write(")")
 				return
 			}
 		}
@@ -4010,12 +4048,7 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.write(")")
 				return
 			case "counts":
-				if c.HashmapObjKey {
-					g.needsSlicePtrCounts = true
-					g.write("zenth_slice_ptr_counts(")
-					g.genExpr(field.Object)
-					g.write(")")
-				} else if c.HashmapTupleStruct != "" {
+				if c.HashmapTupleStruct != "" {
 					g.tupleStructs[c.HashmapTupleStruct] = c.HashmapTupleFieldTypes
 					tc := g.tempCounter
 					g.tempCounter++
@@ -4283,10 +4316,9 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 		}
 	}
 
-	// Cross-module obj constructor: utils.Point(x=1.0, y=2.0) -> &utils.Point{X: 1.0, Y: 2.0}
+	// Cross-module obj constructor: utils.Point(x=1.0, y=2.0) -> utils.Point{X: 1.0, Y: 2.0}
 	if c.LocalObjModule != "" {
 		if field, ok := c.Callee.(*ast.FieldExpr); ok {
-			g.write("&")
 			g.genExpr(field.Object)
 			g.write("." + exportName(field.Field) + "{")
 			first := true
@@ -4333,6 +4365,70 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			g.genArgList(args)
 			g.write(")")
 			return
+		}
+	}
+
+	// Handle mutating obj methods called on map-indexed or non-addressable receivers
+	if c.MutatesObjMethod {
+		if field, ok := c.Callee.(*ast.FieldExpr); ok {
+			if idx, fields := findHashmapIndexRoot(field.Object); idx != nil {
+				tc := g.tempCounter
+				g.tempCounter++
+				g.write("func()")
+				if c.MutatesObjRetGoType != "" {
+					g.write(" " + c.MutatesObjRetGoType)
+				}
+				g.write(" { ")
+				g.writef("__zhm%d := ", tc)
+				g.genExpr(idx.Object)
+				g.write("; ")
+				g.writef("__zkey%d := ", tc)
+				g.genHashmapKeyExpr(idx)
+				g.write("; ")
+				if idx.HashmapDefaultVal != nil {
+					g.needsMapget = true
+					g.writef("__zval%d := zenth_mapget(__zhm%d, __zkey%d, ", tc, tc, tc)
+					g.genExpr(idx.HashmapDefaultVal)
+					g.write("); ")
+				} else {
+					g.writef("__zval%d := __zhm%d[__zkey%d]; ", tc, tc, tc)
+				}
+				if c.MutatesObjRetGoType != "" {
+					g.writef("__zres%d := ", tc)
+				}
+				g.writef("__zval%d", tc)
+				for _, f := range fields {
+					g.write("." + f)
+				}
+				g.write("." + exportName(field.Field) + "(")
+				g.genArgList(args)
+				g.write("); ")
+				g.writef("__zhm%d[__zkey%d] = __zval%d", tc, tc, tc)
+				if c.MutatesObjRetGoType != "" {
+					g.writef("; return __zres%d", tc)
+				}
+				g.write(" }()")
+				return
+			}
+			if !isGoAddressable(field.Object) {
+				tc := g.tempCounter
+				g.tempCounter++
+				g.write("func()")
+				if c.MutatesObjRetGoType != "" {
+					g.write(" " + c.MutatesObjRetGoType)
+				}
+				g.write(" { ")
+				g.writef("__zrecv%d := ", tc)
+				g.genExpr(field.Object)
+				g.write("; ")
+				if c.MutatesObjRetGoType != "" {
+					g.write("return ")
+				}
+				g.writef("__zrecv%d.%s(", tc, exportName(field.Field))
+				g.genArgList(args)
+				g.write(") }()")
+				return
+			}
 		}
 	}
 
@@ -4477,11 +4573,7 @@ func (g *Generator) genHashmapLit(h *ast.HashmapLitExpr) {
 		if i > 0 {
 			g.write(", ")
 		}
-		if h.ObjKey {
-			g.write("*(")
-			g.genExpr(entry.Key)
-			g.write(")")
-		} else if h.TupleStruct != "" {
+		if h.TupleStruct != "" {
 			g.write("zenth_to_" + h.TupleStruct + "(")
 			g.genExpr(entry.Key)
 			g.write(")")
@@ -4518,7 +4610,7 @@ func (g *Generator) genObjConstructor(decl *ast.ObjDecl, args []ast.Node) {
 		}
 	}
 
-	g.write("&" + decl.Name + "{")
+	g.write(decl.Name + "{")
 	first := true
 	for _, f := range decl.Fields {
 		val, ok := provided[f.Name]
@@ -4783,9 +4875,6 @@ func (g *Generator) genTypeExprResolved(t *ast.TypeExpr) string {
 			return "map[" + structName + "]" + g.genType(t.Params[1])
 		}
 		keyType := g.genType(keyExpr)
-		if !keyExpr.IsSlice && !keyExpr.IsHashmap && !keyExpr.IsTuple && !keyExpr.IsArray && !keyExpr.IsFunc && !keyExpr.IsSet && len(keyExpr.Params) == 0 {
-			keyType = strings.TrimPrefix(keyType, "*")
-		}
 		return "map[" + keyType + "]" + g.genType(t.Params[1])
 	}
 	if t.IsSet && len(t.Params) > 0 {
@@ -4826,8 +4915,8 @@ func mapTypeName(name string) string {
 	case "Date":
 		return "time.Time"
 	default:
-		// User-defined obj types are always pointers
-		return "*" + name
+		// User-defined obj types are value structs
+		return name
 	}
 }
 
@@ -4842,9 +4931,52 @@ func (g *Generator) mapTypeNameQualified(t *ast.TypeExpr) string {
 				return "*ZenthHttpClient"
 			}
 		}
-		return "*" + t.Module + "." + exportName(t.Name)
+		return t.Module + "." + exportName(t.Name)
 	}
 	return mapTypeName(t.Name)
+}
+
+// findHashmapIndexRoot checks if node is a hashmap IndexExpr or a FieldExpr chain
+// rooted at a hashmap IndexExpr (e.g. m[k], m[k].x, m[k].pos.x).
+// Returns the root IndexExpr and the exported Go field names along the chain.
+func findHashmapIndexRoot(node ast.Node) (*ast.IndexExpr, []string) {
+	switch n := node.(type) {
+	case *ast.GroupedExpr:
+		return findHashmapIndexRoot(n.Expr)
+	case *ast.IndexExpr:
+		if n.HashmapIndex {
+			return n, nil
+		}
+		return nil, nil
+	case *ast.FieldExpr:
+		if n.TupleAccess {
+			return nil, nil
+		}
+		idx, fields := findHashmapIndexRoot(n.Object)
+		if idx != nil {
+			return idx, append(fields, exportName(n.Field))
+		}
+		return nil, nil
+	default:
+		return nil, nil
+	}
+}
+
+// isGoAddressable reports whether node compiles to an addressable Go expression
+// (so a pointer-receiver method can be called on it directly).
+func isGoAddressable(node ast.Node) bool {
+	switch n := node.(type) {
+	case *ast.GroupedExpr:
+		return isGoAddressable(n.Expr)
+	case *ast.IdentExpr:
+		return true
+	case *ast.IndexExpr:
+		return !n.HashmapIndex && !n.StrIndex
+	case *ast.FieldExpr:
+		return !n.TupleAccess && isGoAddressable(n.Object)
+	default:
+		return false
+	}
 }
 
 func exportName(name string) string {

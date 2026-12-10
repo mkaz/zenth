@@ -3,7 +3,7 @@ title: "Objects"
 weight: 7
 ---
 
-Objects are user-defined types with named fields. Methods are defined inside the object body using `self` to access fields.
+Objects are user-defined value types with named fields. Methods are defined inside the object body using `self` to access fields.
 
 ## Declaring an Object
 
@@ -110,6 +110,120 @@ obj Point {
         let dy = self.y - other.y;
         return Sqrt(dx * dx + dy * dy);
     }
+}
+```
+
+## Value Semantics
+
+Objects in Zenth are **value types** (they compile to Go value structs). This gives objects a single, consistent mental model across variables, arrays, sets, hashmaps, and equality checks.
+
+### Copying by Value
+
+Assigning an object to another variable, adding it to an array, or passing it to a function copies its fields—mutating the original does not alias or overwrite copies stored elsewhere:
+
+```zenth
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    var track: Array(Coord) = [];
+    var cur = Coord(x=0, y=0);
+    track.add(cur);
+
+    cur.x = 5;
+    cur.y = 7;
+    track.add(cur);
+
+    // track[0] is still Coord(x=0, y=0), not Coord(x=5, y=7)
+    Println(track[0]);  // Coord(x=0, y=0)
+    Println(track[1]);  // Coord(x=5, y=7)
+}
+```
+
+Similarly, mutating a parameter inside a standalone function modifies only the local copy; return the updated object if the caller needs the new value.
+
+### Value-Based Equality and Collections
+
+Objects whose fields are all comparable (`Int`, `Float`, `Bool`, `Str`, `Byte`, `Enum`, other comparable `obj` types, etc.) compare **by value** everywhere:
+
+- `==` and `!=` compare field values
+- `AssertEq(a, b)` compares field values
+- `Array(T).exists(val)` compares by value
+- `Set(T)` deduplicates and looks up elements by value
+- `Hashmap(T, V)` looks up keys by value, and `.keys()` / `.sorted_keys()` return `Array(T)`
+
+```zenth
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    let a = Coord(x=1, y=2);
+    let b = Coord(x=1, y=2);
+
+    Println(a == b);                   // true
+    AssertEq(a, b);                    // passes
+
+    let path = [Coord(x=0, y=0), Coord(x=1, y=2)];
+    Println(path.exists(Coord(x=1, y=2)));  // true
+
+    var visited = Set(Coord);
+    visited.add(Coord(x=1, y=2));
+    visited.add(Coord(x=1, y=2));      // duplicate ignored
+    Println(Len(visited));             // 1
+    Println(visited.exists(Coord(x=1, y=2)));  // true
+
+    var grid = Hashmap(Coord, Str);
+    grid[Coord(x=1, y=2)] = "#";
+    Println(grid[Coord(x=1, y=2)]);    // #
+}
+```
+
+Objects containing non-comparable fields (such as `Array`, `Hashmap`, or `Set`) are still value structs, but cannot be compared with `==`/`!=`, passed to `AssertEq`/`Array.exists`, or used as `Set` elements or `Hashmap` keys (the compiler catches this at compile time).
+
+### Mutating vs. Read-Only Methods
+
+Methods that modify `self` fields (or call other mutating methods on `self`) mutate the receiver in place when called on a variable, array element, or hashmap entry:
+
+```zenth
+obj Ship {
+    x: Int;
+    y: Int;
+    facing: Str;
+
+    fn move(dx: Int, dy: Int) {
+        self.x += dx;
+        self.y += dy;
+    }
+
+    fn manhattan() -> Int {
+        return Abs(self.x) + Abs(self.y);
+    }
+}
+
+fn main() {
+    var s = Ship(x=0, y=0, facing="N");
+    s.move(3, 4);
+    Println("{s.x}, {s.y}");                 // 3, 4
+    Println(Ship(x=-2, y=5, facing="E").manhattan());  // 7
+}
+```
+
+Read-only methods can be called directly on temporary values like `Ship(x=-2, y=5, facing="E").manhattan()`.
+
+### `nil` and Recursive Structures
+
+Because objects are value types:
+- Objects **cannot be `nil`**.
+- An object **cannot directly contain itself** as a field (e.g. `next: Node;` is a compile-time error). For trees or graphs, hold child nodes in an `Array(Node)` or `Hashmap(Str, Node)`:
+
+```zenth
+obj TreeNode {
+    val: Int;
+    children: Array(TreeNode);
 }
 ```
 

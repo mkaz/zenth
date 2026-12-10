@@ -1,0 +1,8 @@
+obj Bag {
+    items: Array(Int);
+}
+
+fn main() {
+    let bags = [Bag(items=[1, 2])];
+    Println(bags.exists(Bag(items=[1, 2])));
+}

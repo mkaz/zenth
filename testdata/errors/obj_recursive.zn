@@ -1,0 +1,8 @@
+obj Node {
+    val: Int;
+    next: Node;
+}
+
+fn main() {
+    Println("bad");
+}

@@ -866,6 +866,31 @@ func TestBuildAndRun(t *testing.T) {
 				"map: z,x,y",
 			},
 		},
+		{
+			file: "obj_value_semantics.zn",
+			contains: []string{
+				"track0=0,0 track1=5,7",
+				"assign_copy: a=1,2 b=42,2",
+				"param_copy: a=1,2",
+				"eq=true neq=true diff=false",
+				"nested_eq=true",
+				"arr_exists_true=true",
+				"arr_exists_second=true",
+				"arr_exists_false=false",
+				"set_len=2 set_has=true",
+				"set_after_remove=1 has=false",
+				"set_from_arr=2",
+				"set_counts=1",
+				"hm_keys=2 top=2,0",
+				"temp_method=7",
+				"moved_snap=6,7 mover=100,7",
+				"seg_start=2,3",
+				"rec_len=2 rec0=1,0 rec1=1,2",
+				"map_mut=15,8",
+				"print_val=Coord(x=7, y=8)",
+				"tree=1,2",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1364,6 +1389,22 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/rotate_too_many_args.zn",
 			errMsg: "rotate() takes 0 or 1 arguments, got 2",
+		},
+		{
+			file:   "errors/obj_nil.zn",
+			errMsg: "cannot use nil as Point (objects are value types and cannot be nil)",
+		},
+		{
+			file:   "errors/obj_recursive.zn",
+			errMsg: "invalid recursive obj type 'Node'",
+		},
+		{
+			file:   "errors/obj_non_comparable_eq.zn",
+			errMsg: "non-comparable fields",
+		},
+		{
+			file:   "errors/obj_non_comparable_exists.zn",
+			errMsg: "non-comparable fields",
 		},
 	}
 

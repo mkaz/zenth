@@ -63,9 +63,19 @@ Set iteration order is not guaranteed.
 
 ## Comparable Element Types
 
-Set elements must be comparable types. Built-in scalar types work directly, and tuples are supported when all of their elements are comparable:
+Set elements must be comparable types. Built-in scalar types, comparable `obj` types, enums, and comparable tuples all work with value-based membership:
 
 ```zenth
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+var visited = Set(Coord);
+visited.add(Coord(x=6, y=10));
+visited.add(Coord(x=6, y=10));  // duplicate, ignored
+Println(visited.exists(Coord(x=6, y=10)));  // true
+
 var dots = Set(Tuple(Int, Int));
 dots.add(Tuple(6, 10));
 dots.add(Tuple(0, 14));
@@ -76,4 +86,4 @@ if dots.exists(Tuple(6, 10)) {
 }
 ```
 
-Tuples containing arrays, hashmaps, or other non-comparable values cannot be used as set elements.
+Types containing arrays, hashmaps, sets, or other non-comparable values cannot be used as set elements.

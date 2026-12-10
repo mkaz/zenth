@@ -119,14 +119,14 @@ See [Dates]({{< relref "dates" >}}) for full documentation.
 
 ## Nil
 
-`nil` represents the absence of a value for reference types (hashmaps, arrays, objects). It must be used with an explicit type annotation:
+`nil` represents the absence of a value for reference types (hashmaps, arrays). It must be used with an explicit type annotation:
 
 ```zenth
 var m: Hashmap(Str, Int) = nil;
 var items: Array(Int) = nil;
 ```
 
-Primitive types (`Int`, `Str`, `Bool`, `Float`) cannot be nil.
+Primitive types (`Int`, `Str`, `Bool`, `Float`) and `obj` types (which are value types) cannot be `nil`.
 
 ## Composite Types
 
@@ -300,7 +300,7 @@ See [Tuples]({{< relref "tuples" >}}) for named tuples, destructuring, and usage
 
 ### Objects
 
-User-defined types with named fields:
+User-defined value types with named fields:
 
 ```zenth
 obj Point {
@@ -311,7 +311,7 @@ obj Point {
 let p = Point(x=1.0, y=2.0);
 ```
 
-See [Objects]({{< relref "objects" >}}) for methods and `self`.
+Objects are copied by value and compare by field values across `==`, `Array.exists()`, `Set`, and `Hashmap`. See [Objects]({{< relref "objects" >}}) for value semantics, methods, and `self`.
 
 ### Function Types
 

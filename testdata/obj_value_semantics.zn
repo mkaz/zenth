@@ -1,0 +1,156 @@
+// Comprehensive tests for value-type obj semantics
+
+obj Coord {
+    x: Int;
+    y: Int;
+
+    fn manhattan() -> Int {
+        return Abs(self.x) + Abs(self.y);
+    }
+
+    fn move(dx: Int, dy: Int) {
+        self.x += dx;
+        self.y += dy;
+    }
+
+    fn move_twice(dx: Int, dy: Int) {
+        self.move(dx, dy);
+        self.move(dx, dy);
+    }
+
+    fn step_and_snapshot(dx: Int, dy: Int) -> Coord {
+        self.move(dx, dy);
+        return self;
+    }
+}
+
+obj Segment {
+    start: Coord;
+    end: Coord;
+
+    fn shift_start(dx: Int, dy: Int) {
+        self.start.move(dx, dy);
+    }
+}
+
+obj Recorder {
+    pos: Coord;
+    log: Array(Coord);
+
+    fn advance(dx: Int, dy: Int) {
+        self.pos.move(dx, dy);
+        self.log.add(self.pos);
+    }
+}
+
+obj TreeNode {
+    val: Int;
+    children: Array(TreeNode);
+}
+
+fn mutate_param(c: Coord) {
+    c.x = 999;
+    c.y = 999;
+}
+
+fn count_coords(coords: Array(Coord)) -> Int {
+    return Len(coords);
+}
+
+fn main() {
+    // 1. Array.add copies by value (no pointer aliasing)
+    var track: Array(Coord) = [];
+    var cur = Coord(x=0, y=0);
+    track.add(cur);
+    cur.x = 5;
+    cur.y = 7;
+    track.add(cur);
+    Println("track0={track[0].x},{track[0].y} track1={track[1].x},{track[1].y}");
+
+    // 2. Variable assignment copies by value
+    var a = Coord(x=1, y=2);
+    var b = a;
+    b.x = 42;
+    Println("assign_copy: a={a.x},{a.y} b={b.x},{b.y}");
+
+    // 3. Function parameters pass by value
+    mutate_param(a);
+    Println("param_copy: a={a.x},{a.y}");
+
+    // 4. Value-based == and != (including nested objs)
+    let p1 = Coord(x=1, y=2);
+    let p2 = Coord(x=1, y=2);
+    let p3 = Coord(x=3, y=4);
+    Println("eq={p1 == p2} neq={p1 != p3} diff={p1 == p3}");
+
+    let s1 = Segment(start=Coord(x=0, y=0), end=Coord(x=1, y=1));
+    let s2 = Segment(start=Coord(x=0, y=0), end=Coord(x=1, y=1));
+    Println("nested_eq={s1 == s2}");
+
+    // 5. AssertEq works with value equality
+    AssertEq(p1, p2);
+    AssertEq(s1, s2);
+
+    // 6. Array.exists uses value equality
+    Println("arr_exists_true={track.exists(Coord(x=0, y=0))}");
+    Println("arr_exists_second={track.exists(Coord(x=5, y=7))}");
+    Println("arr_exists_false={track.exists(Coord(x=9, y=9))}");
+
+    // 7. Set(Obj) uses value equality
+    var visited = Set(Coord);
+    visited.add(Coord(x=1, y=2));
+    visited.add(Coord(x=1, y=2));
+    visited.add(Coord(x=3, y=4));
+    Println("set_len={Len(visited)} set_has={visited.exists(Coord(x=1, y=2))}");
+    visited.remove(Coord(x=1, y=2));
+    Println("set_after_remove={Len(visited)} has={visited.exists(Coord(x=1, y=2))}");
+
+    let dedup = Set([Coord(x=1, y=1), Coord(x=1, y=1), Coord(x=2, y=2)]);
+    Println("set_from_arr={Len(dedup)}");
+
+    let set_counts = dedup.counts();
+    Println("set_counts={set_counts[Coord(x=1, y=1)]}");
+
+    // 8. Hashmap(Obj, V) keys()/sorted_keys() match Array(Obj)
+    var scores = Hashmap(Coord, Int);
+    scores[Coord(x=1, y=0)] = 10;
+    scores[Coord(x=2, y=0)] = 20;
+    let ks: Array(Coord) = scores.keys();
+    let sks: Array(Coord) = scores.sorted_keys();
+    Println("hm_keys={count_coords(ks)} top={sks[0].x},{sks[0].y}");
+
+    // 9. Read-only methods work on temporaries; mutating methods mutate in place
+    Println("temp_method={Coord(x=-3, y=4).manhattan()}");
+    var mover = Coord(x=1, y=1);
+    mover.move_twice(2, 3);
+    let snap = mover.step_and_snapshot(1, 0);
+    mover.x = 100;
+    Println("moved_snap={snap.x},{snap.y} mover={mover.x},{mover.y}");
+
+    // 10. Nested obj field mutation & slice field mutation inside method
+    var seg = Segment(start=Coord(x=0, y=0), end=Coord(x=5, y=5));
+    seg.shift_start(2, 3);
+    Println("seg_start={seg.start.x},{seg.start.y}");
+
+    var rec = Recorder(pos=Coord(x=0, y=0), log=[]);
+    rec.advance(1, 0);
+    rec.advance(0, 2);
+    Println("rec_len={Len(rec.log)} rec0={rec.log[0].x},{rec.log[0].y} rec1={rec.log[1].x},{rec.log[1].y}");
+
+    // 11. Mutating an obj stored in a Hashmap (field assign, ++, mutating method)
+    var ships = Hashmap(Str, Coord);
+    ships["alpha"] = Coord(x=1, y=2);
+    ships["alpha"].x = 10;
+    ships["alpha"].y++;
+    ships["alpha"].move(5, 5);
+    let alpha = ships["alpha"];
+    Println("map_mut={alpha.x},{alpha.y}");
+
+    // 12. Printing and Str() work on value objs
+    Println("print_val={Coord(x=7, y=8)}");
+
+    // 13. Indirect recursive obj via Array
+    let leaf = TreeNode(val=2, children=[]);
+    let root = TreeNode(val=1, children=[leaf]);
+    Println("tree={root.val},{root.children[0].val}");
+}

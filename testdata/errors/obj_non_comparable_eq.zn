@@ -1,0 +1,9 @@
+obj Bag {
+    items: Array(Int);
+}
+
+fn main() {
+    let a = Bag(items=[1, 2]);
+    let b = Bag(items=[1, 2]);
+    Println(a == b);
+}

@@ -707,6 +707,10 @@ let c = Account(interest=5.0, balance=1000);  // any order
 - Methods use `self` to access fields and call other methods
 - Fields are accessed with dot notation: `r.width`
 - Constructors use named arguments: `Point(x=1, y=2)`
+- **Value semantics**: `obj` types compile to Go value structs — assignment, `Array.add()`, and function parameters copy by value (no accidental pointer aliasing)
+- **Value equality**: Comparable `obj` types compare by field values across `==`, `!=`, `AssertEq`, `Array.exists()`, `Set(Obj)`, and `Hashmap(Obj, V)`
+- **Mutating vs. read-only methods**: Methods that mutate `self` mutate variables, array elements, and hashmap entries in place; read-only methods also work on temporary expressions like `Point(x=1, y=2).area()`
+- Objects cannot be `nil` and cannot directly contain themselves as a field (use `Array(Node)` or `Hashmap(Str, Node)` for recursive structures); objects with `Array`/`Hashmap`/`Set` fields are not comparable
 
 ### Enums
 

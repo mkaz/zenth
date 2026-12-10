@@ -1,0 +1,9 @@
+obj Point {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    var p: Point = nil;
+    Println(p);
+}

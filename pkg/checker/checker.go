@@ -24,6 +24,7 @@ type FuncInfo struct {
 	Return      ZType
 	Receiver    string // empty for free functions
 	NumRequired int    // number of params without defaults
+	MutatesSelf bool   // true for obj methods that mutate self
 }
 
 // ObjInfo stores obj metadata.
@@ -209,31 +210,54 @@ func (c *Checker) popScope() {
 
 // Check performs type checking on a Program.
 func (c *Checker) Check(prog *ast.Program) error {
-	// Pre-pass: register type aliases so objs and functions can reference aliases declared anywhere
+	// Pre-pass: register type aliases, imports, enums, and obj shells so objs
+	// and functions can reference types declared anywhere (including self via Array/Hashmap).
 	for _, stmt := range prog.Stmts {
 		if s, ok := stmt.(*ast.TypeAliasDecl); ok {
 			c.typeAliases[s.Name] = s.Type
 		}
 	}
-
-	// First pass: register all top-level declarations
 	for _, stmt := range prog.Stmts {
 		switch s := stmt.(type) {
-		case *ast.ObjDecl:
-			c.registerObj(s)
-		case *ast.EnumDecl:
-			c.registerEnum(s)
-		case *ast.FnDecl:
-			c.registerFunc(s)
 		case *ast.ImportDecl:
 			c.registerImport(s)
+		case *ast.EnumDecl:
+			c.registerEnum(s)
+		case *ast.ObjDecl:
+			c.objs[s.Name] = &ObjInfo{
+				Name:     s.Name,
+				Fields:   make(map[string]ZType),
+				Defaults: make(map[string]bool),
+			}
 		}
 	}
 
-	// Second pass: check all declarations
+	// Pass 1a: resolve obj field types and verify no direct recursive value cycles
+	for _, stmt := range prog.Stmts {
+		if s, ok := stmt.(*ast.ObjDecl); ok {
+			c.registerObjFields(s)
+		}
+	}
+	c.checkObjCycles(prog)
+
+	// Pass 1b: check obj defaults and register all methods and functions
+	for _, stmt := range prog.Stmts {
+		switch s := stmt.(type) {
+		case *ast.ObjDecl:
+			c.registerObjDefaultsAndMethods(s)
+		case *ast.FnDecl:
+			c.registerFunc(s)
+		}
+	}
+
+	// Pass 2: check all declarations
 	for _, stmt := range prog.Stmts {
 		c.checkNode(stmt)
 	}
+
+	// Pass 3: determine which obj methods mutate self (pointer vs value receiver)
+	// and annotate calls to mutating obj methods for codegen.
+	c.analyzeMethodMutations(prog)
 
 	if len(c.errors) > 0 {
 		var result strings.Builder
@@ -246,30 +270,92 @@ func (c *Checker) Check(prog *ast.Program) error {
 	return nil
 }
 
-func (c *Checker) registerObj(s *ast.ObjDecl) {
-	info := &ObjInfo{
-		Name:     s.Name,
-		Fields:   make(map[string]ZType),
-		Defaults: make(map[string]bool),
+func (c *Checker) registerObjFields(s *ast.ObjDecl) {
+	info := c.objs[s.Name]
+	if info == nil {
+		info = &ObjInfo{
+			Name:     s.Name,
+			Fields:   make(map[string]ZType),
+			Defaults: make(map[string]bool),
+		}
+		c.objs[s.Name] = info
 	}
 	for _, f := range s.Fields {
 		t := c.resolveTypeExpr(f.Type)
 		info.Fields[f.Name] = t
 		info.Order = append(info.Order, f.Name)
+	}
+}
+
+func (c *Checker) registerObjDefaultsAndMethods(s *ast.ObjDecl) {
+	info := c.objs[s.Name]
+	for _, f := range s.Fields {
 		if f.Default != nil {
+			t := info.Fields[f.Name]
 			defType := c.checkNode(f.Default)
-			if !c.isTypedEmptyLiteralAssignment(f.Default, t, defType) && !t.Equals(defType) && defType != TypeNil {
+			if defType == TypeNil {
+				if _, isObj := t.(*ObjType); isObj {
+					c.errorf(f.Default.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", t)
+				}
+			} else if !c.isTypedEmptyLiteralAssignment(f.Default, t, defType) && !t.Equals(defType) {
 				c.errorf(s.Pos(), "default value for field '%s' has type %s, expected %s", f.Name, defType, t)
 			}
 			info.Defaults[f.Name] = true
 		}
 	}
-	c.objs[s.Name] = info
 
 	// Register methods defined inside the obj
 	for _, m := range s.Methods {
 		c.registerFunc(m)
 	}
+}
+
+func (c *Checker) checkObjCycles(prog *ast.Program) {
+	objPos := make(map[string]token.Pos)
+	for _, stmt := range prog.Stmts {
+		if s, ok := stmt.(*ast.ObjDecl); ok {
+			objPos[s.Name] = s.Pos()
+		}
+	}
+	const (
+		unvisited = 0
+		visiting  = 1
+		done      = 2
+	)
+	state := make(map[string]int)
+	var dfs func(name string) bool
+	dfs = func(name string) bool {
+		if state[name] == visiting {
+			return true
+		}
+		if state[name] == done {
+			return false
+		}
+		state[name] = visiting
+		if info, ok := c.objs[name]; ok {
+			for _, fieldName := range info.Order {
+				if ft, ok := info.Fields[fieldName].(*ObjType); ok && ft.Module == "" {
+					if dfs(ft.Name) {
+						return true
+					}
+				}
+			}
+		}
+		state[name] = done
+		return false
+	}
+	for _, stmt := range prog.Stmts {
+		if s, ok := stmt.(*ast.ObjDecl); ok {
+			if state[s.Name] == unvisited && dfs(s.Name) {
+				c.errorf(objPos[s.Name], "invalid recursive obj type '%s' (value objects cannot directly contain themselves)", s.Name)
+			}
+		}
+	}
+}
+
+func (c *Checker) registerObj(s *ast.ObjDecl) {
+	c.registerObjFields(s)
+	c.registerObjDefaultsAndMethods(s)
 }
 
 func (c *Checker) registerEnum(e *ast.EnumDecl) {
@@ -302,7 +388,11 @@ func (c *Checker) registerFunc(f *ast.FnDecl) {
 		} else {
 			// Type-check default value against declared param type
 			defType := c.checkNode(p.Default)
-			if !pt.Equals(defType) && defType != TypeNil {
+			if defType == TypeNil {
+				if _, isObj := pt.(*ObjType); isObj {
+					c.errorf(p.Default.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", pt)
+				}
+			} else if !pt.Equals(defType) {
 				c.errorf(f.Pos(), "default value for '%s' has type %s, expected %s", p.Name, defType, pt)
 			}
 		}
@@ -377,6 +467,7 @@ func (c *Checker) loadLocalModule(imp *ast.ImportDecl) {
 		prog *ast.Program
 	}
 	var parsedFiles []parsedFile
+	var modObjDecls []*ast.ObjDecl
 	for _, znFile := range znFiles {
 		prog, err := parseZnFile(znFile)
 		if err != nil {
@@ -387,12 +478,24 @@ func (c *Checker) loadLocalModule(imp *ast.ImportDecl) {
 		for _, stmt := range prog.Stmts {
 			switch s := stmt.(type) {
 			case *ast.ObjDecl:
-				sub.registerObj(s)
+				sub.objs[s.Name] = &ObjInfo{
+					Name:     s.Name,
+					Fields:   make(map[string]ZType),
+					Defaults: make(map[string]bool),
+				}
+				modObjDecls = append(modObjDecls, s)
 			case *ast.EnumDecl:
 				sub.registerEnum(s)
 			}
 		}
 	}
+	for _, s := range modObjDecls {
+		sub.registerObjFields(s)
+	}
+	for _, s := range modObjDecls {
+		sub.registerObjDefaultsAndMethods(s)
+	}
+	detectObjMethodMutations(modObjDecls, sub.objs, sub.funcs)
 
 	mi := &ModuleInfo{
 		Name:  moduleName,
@@ -438,7 +541,7 @@ func (c *Checker) loadLocalModule(imp *ast.ImportDecl) {
 				}
 				mi.Objs[s.Name] = oi
 				for _, m := range s.Methods {
-					mFi := &FuncInfo{Name: m.Name, Receiver: s.Name}
+					mFi := &FuncInfo{Name: m.Name, Receiver: s.Name, MutatesSelf: m.MutatesSelf}
 					for _, p := range m.Params {
 						mFi.Params = append(mFi.Params, sub.resolveTypeExpr(p.Type))
 						mFi.ParamNames = append(mFi.ParamNames, p.Name)
@@ -832,7 +935,11 @@ func (c *Checker) checkLetStmt(s *ast.LetStmt) ZType {
 		declared := c.resolveTypeExpr(s.Type)
 		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
-		} else if !declared.Equals(valType) && valType != TypeNil {
+		} else if valType == TypeNil {
+			if _, isObj := declared.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", declared)
+			}
+		} else if !declared.Equals(valType) {
 			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
@@ -856,7 +963,11 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) ZType {
 		declared := c.resolveTypeExpr(s.Type)
 		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
-		} else if !declared.Equals(valType) && valType != TypeNil {
+		} else if valType == TypeNil {
+			if _, isObj := declared.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", declared)
+			}
+		} else if !declared.Equals(valType) {
 			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
@@ -878,7 +989,11 @@ func (c *Checker) checkConstStmt(s *ast.ConstStmt) ZType {
 		declared := c.resolveTypeExpr(s.Type)
 		if c.isTypedEmptyLiteralAssignment(s.Value, declared, valType) {
 			valType = declared
-		} else if !declared.Equals(valType) && valType != TypeNil {
+		} else if valType == TypeNil {
+			if _, isObj := declared.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", declared)
+			}
+		} else if !declared.Equals(valType) {
 			c.reportTypeMismatch(s.Pos(), s.Value, valType, declared)
 		}
 		valType = declared
@@ -995,7 +1110,11 @@ func (c *Checker) checkAssignStmt(s *ast.AssignStmt) ZType {
 		if c.isTypedEmptyLiteralAssignment(s.Value, targetType, valueType) {
 			return TypeVoid
 		}
-		if !targetType.Equals(valueType) && valueType != TypeNil {
+		if valueType == TypeNil {
+			if _, isObj := targetType.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", targetType)
+			}
+		} else if !targetType.Equals(valueType) {
 			c.reportTypeMismatch(s.Pos(), s.Value, valueType, targetType)
 		}
 	} else {
@@ -1032,7 +1151,11 @@ func (c *Checker) checkMultiAssignStmt(s *ast.MultiAssignStmt) ZType {
 				c.errorf(s.Pos(), "cannot assign to constant '%s'", ident.Name)
 			}
 		}
-		if !targetType.Equals(valueType) && valueType != TypeNil {
+		if valueType == TypeNil {
+			if _, isObj := targetType.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", targetType)
+			}
+		} else if !targetType.Equals(valueType) {
 			if c.isTypedEmptyLiteralAssignment(s.Values[i], targetType, valueType) {
 				continue
 			}
@@ -1058,7 +1181,11 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) ZType {
 		if c.isTypedEmptyLiteralAssignment(s.Value, c.currentFunc.Return, valType) {
 			return TypeVoid
 		}
-		if !c.currentFunc.Return.Equals(valType) && valType != TypeNil {
+		if valueType := valType; valueType == TypeNil {
+			if _, isObj := c.currentFunc.Return.(*ObjType); isObj {
+				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", c.currentFunc.Return)
+			}
+		} else if !c.currentFunc.Return.Equals(valType) {
 			c.errorf(s.Pos(), "return type mismatch: expected %s, got %s", c.currentFunc.Return, valType)
 		}
 	}
@@ -1173,10 +1300,6 @@ func (c *Checker) checkForInStmt(s *ast.ForInStmt) ZType {
 		defineLoopVar(s.Value, t.Elem)
 	case *HashmapType:
 		s.IterHashmap = true
-		if objKey, ok := t.Key.(*ObjType); ok {
-			s.IterHashmapObjKey = true
-			s.IterHashmapObjType = objKey.Name
-		}
 		if tt, ok := t.Key.(*TupleType); ok {
 			s.IterHashmapTupleStruct = tupleStructName(tt)
 			s.IterHashmapTupleFieldTypes = tupleFieldGoTypes(tt)
@@ -1280,6 +1403,24 @@ func (c *Checker) checkBinaryExpr(e *ast.BinaryExpr) ZType {
 		return left
 
 	case token.Eq, token.Neq:
+		if _, leftObj := left.(*ObjType); leftObj {
+			if right == TypeNil {
+				c.errorf(e.Pos(), "cannot compare %s with nil (objects are value types and cannot be nil)", left)
+			} else if !left.Equals(right) {
+				c.errorf(e.Pos(), "cannot compare %s and %s", left, right)
+			} else if !isComparableType(left) {
+				c.errorf(e.Pos(), "cannot compare %s with %s (obj contains non-comparable fields)", left, e.Op)
+			}
+			return TypeBool
+		}
+		if _, rightObj := right.(*ObjType); rightObj {
+			if left == TypeNil {
+				c.errorf(e.Pos(), "cannot compare %s with nil (objects are value types and cannot be nil)", right)
+			} else if !left.Equals(right) {
+				c.errorf(e.Pos(), "cannot compare %s and %s", left, right)
+			}
+			return TypeBool
+		}
 		if IsNumeric(left) && IsNumeric(right) && !left.Equals(right) {
 			if promoted := PromoteNumeric(left, right); promoted != nil {
 				c.annotatePromotion(e, left, right, promoted)
@@ -1493,6 +1634,9 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			case "exists":
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "exists() takes exactly 1 argument, got %d", len(e.Args))
+				}
+				if _, isObj := sliceType.Elem.(*ObjType); isObj && !isComparableType(sliceType.Elem) {
+					c.errorf(e.Pos(), "exists() cannot be used on Array(%s) (obj contains non-comparable fields)", sliceType.Elem)
 				}
 				if len(e.Args) == 1 {
 					argType := c.checkNode(e.Args[0])
@@ -1853,9 +1997,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 					c.errorf(e.Pos(), "counts() requires an array with comparable element type, got %s", objType)
 					return &HashmapType{Key: sliceType.Elem, Value: TypeInt}
 				}
-				if _, ok := sliceType.Elem.(*ObjType); ok {
-					e.HashmapObjKey = true
-				} else if tt, ok := sliceType.Elem.(*TupleType); ok {
+				if tt, ok := sliceType.Elem.(*TupleType); ok {
 					e.HashmapTupleStruct = tupleStructName(tt)
 					e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
 				}
@@ -2318,10 +2460,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 
 		// Check for built-in hashmap methods
 		if hmType, ok := objType.(*HashmapType); ok {
-			// Propagate obj/tuple key info for codegen
-			if _, ok := hmType.Key.(*ObjType); ok {
-				e.HashmapObjKey = true
-			}
+			// Propagate tuple key info for codegen
 			if tt, ok := hmType.Key.(*TupleType); ok {
 				e.HashmapTupleStruct = tupleStructName(tt)
 				e.HashmapTupleFieldTypes = tupleFieldGoTypes(tt)
@@ -2450,9 +2589,6 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			case "counts":
 				if len(e.Args) != 0 {
 					c.errorf(e.Pos(), "counts() takes no arguments, got %d", len(e.Args))
-				}
-				if _, ok := setType.Elem.(*ObjType); ok {
-					e.HashmapObjKey = true
 				}
 				e.SetMethod = "counts"
 				annotateTupleStruct()
@@ -3015,7 +3151,11 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 				continue
 			}
 			valType := c.checkArgWithFuncType(named.Value, info.Params[idx])
-			if !info.Params[idx].Equals(valType) && valType != TypeNil && !c.isTypedEmptyLiteralAssignment(named.Value, info.Params[idx], valType) {
+			if valType == TypeNil {
+				if _, isObj := info.Params[idx].(*ObjType); isObj {
+					c.errorf(named.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", info.Params[idx])
+				}
+			} else if !info.Params[idx].Equals(valType) && !c.isTypedEmptyLiteralAssignment(named.Value, info.Params[idx], valType) {
 				c.errorf(named.Pos(), "argument '%s' to %s has type %s, expected %s", named.Name, info.Name, valType, info.Params[idx])
 			}
 			resolved[idx] = named.Value
@@ -3032,7 +3172,11 @@ func (c *Checker) checkArgs(e *ast.CallExpr, info *FuncInfo) {
 			continue
 		}
 		valType := c.checkArgWithFuncType(arg, info.Params[positionalIndex])
-		if !info.Params[positionalIndex].Equals(valType) && valType != TypeNil && !c.isTypedEmptyLiteralAssignment(arg, info.Params[positionalIndex], valType) {
+		if valType == TypeNil {
+			if _, isObj := info.Params[positionalIndex].(*ObjType); isObj {
+				c.errorf(arg.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", info.Params[positionalIndex])
+			}
+		} else if !info.Params[positionalIndex].Equals(valType) && !c.isTypedEmptyLiteralAssignment(arg, info.Params[positionalIndex], valType) {
 			c.errorf(arg.Pos(), "argument %d to %s has type %s, expected %s", positionalIndex+1, info.Name, valType, info.Params[positionalIndex])
 		}
 		resolved[positionalIndex] = arg
@@ -3139,9 +3283,6 @@ func (c *Checker) checkIndexExpr(e *ast.IndexExpr) ZType {
 		e.HashmapIndex = true
 		if !t.Key.Equals(idxType) {
 			c.errorf(e.Pos(), "hashmap key type mismatch: expected %s, got %s", t.Key, idxType)
-		}
-		if _, ok := t.Key.(*ObjType); ok {
-			e.HashmapObjKey = true
 		}
 		if tt, ok := t.Key.(*TupleType); ok {
 			structName := tupleStructName(tt)
@@ -3321,10 +3462,7 @@ func (c *Checker) checkHashmapLit(e *ast.HashmapLitExpr) ZType {
 }
 
 func (c *Checker) annotateHashmapLit(lit *ast.HashmapLitExpr, keyType, valType ZType) {
-	if objKey, ok := keyType.(*ObjType); ok {
-		lit.ObjKey = true
-		lit.KeyGoType = objKey.Name
-	} else if tt, ok := keyType.(*TupleType); ok {
+	if tt, ok := keyType.(*TupleType); ok {
 		structName := tupleStructName(tt)
 		lit.KeyGoType = structName
 		lit.TupleStruct = structName
@@ -3337,10 +3475,7 @@ func (c *Checker) annotateHashmapLit(lit *ast.HashmapLitExpr, keyType, valType Z
 
 func (c *Checker) annotateHashmapCtor(e *ast.CallExpr, keyType, valType ZType) {
 	e.HashmapCtor = true
-	if objKey, ok := keyType.(*ObjType); ok {
-		e.HashmapObjKey = true
-		e.HashmapKeyGoType = objKey.Name
-	} else if tt, ok := keyType.(*TupleType); ok {
+	if tt, ok := keyType.(*TupleType); ok {
 		structName := tupleStructName(tt)
 		e.HashmapKeyGoType = structName
 		e.HashmapTupleStruct = structName
@@ -3597,6 +3732,10 @@ func (c *Checker) annotateSetCall(e *ast.CallExpr, elemType ZType) ZType {
 		return &SetType{Elem: elemType}
 	}
 
+	if !e.SetFromArray && !isComparableType(elemType) && !elemType.Equals(TypeVoid) {
+		c.errorf(e.Pos(), "set element type must be comparable, got %s", elemType)
+	}
+
 	e.SetElemGoType = goTypeName(elemType)
 	return &SetType{Elem: elemType}
 }
@@ -3776,9 +3915,9 @@ func (c *Checker) resolveTypeRefArg(arg ast.Node) ZType {
 
 func isHashmapKeyType(t ZType) bool {
 	switch ty := t.(type) {
-	case *BuiltinType, *ObjType, *EnumType:
+	case *BuiltinType, *EnumType:
 		return true
-	case *TupleType:
+	case *ObjType, *TupleType:
 		return isComparableType(ty)
 	default:
 		return false
@@ -4226,6 +4365,8 @@ func (c *Checker) checkAssertEqCall(e *ast.CallExpr) ZType {
 	expectedType := c.checkNode(args[1])
 	if !gotType.Equals(expectedType) {
 		c.errorf(args[1].Pos(), "AssertEq() arguments must be the same type, got %s and %s", gotType, expectedType)
+	} else if _, isObj := gotType.(*ObjType); isObj && !isComparableType(gotType) {
+		c.errorf(e.Pos(), "AssertEq() cannot compare %s (obj contains non-comparable fields)", gotType)
 	}
 	if len(args) == 3 {
 		msgType := c.checkNode(args[2])
@@ -4237,24 +4378,38 @@ func (c *Checker) checkAssertEqCall(e *ast.CallExpr) ZType {
 	return TypeVoid
 }
 
-// isComparableType checks if a Zenth type maps to a comparable Go type (usable as map key).
+// isComparableType checks if a Zenth type maps to a comparable Go type (usable as map key / ==).
 func isComparableType(t ZType) bool {
+	return isComparableTypeVisited(t, make(map[string]bool))
+}
+
+func isComparableTypeVisited(t ZType, visited map[string]bool) bool {
 	switch ty := t.(type) {
 	case *BuiltinType, *EnumType:
 		return true // all builtin and enum types are comparable in Go
 	case *ObjType:
-		return true // obj types are structs, comparable if all fields are comparable
+		key := ty.Module + "." + ty.Name
+		if visited[key] {
+			return true
+		}
+		visited[key] = true
+		for _, ft := range ty.Fields {
+			if !isComparableTypeVisited(ft, visited) {
+				return false
+			}
+		}
+		return true
 	case *TupleType:
 		// Tuples become []interface{} normally (not comparable), but if all
-		// elements are comparable builtins we can generate a struct instead.
+		// elements are comparable we can generate a struct instead.
 		for _, elem := range ty.Elems {
-			if !isComparableType(elem) {
+			if !isComparableTypeVisited(elem, visited) {
 				return false
 			}
 		}
 		return true
 	default:
-		return false // slices, maps, sets, etc. are not comparable
+		return false // slices, maps, sets, functions, etc. are not comparable
 	}
 }
 
@@ -4262,7 +4417,7 @@ func isComparableType(t ZType) bool {
 func tupleStructName(tt *TupleType) string {
 	parts := make([]string, len(tt.Elems))
 	for i, elem := range tt.Elems {
-		parts[i] = goTypeName(elem)
+		parts[i] = strings.ReplaceAll(goTypeName(elem), ".", "_")
 	}
 	return "ZenthTuple_" + strings.Join(parts, "_")
 }
@@ -4303,10 +4458,6 @@ func goTypeName(t ZType) string {
 		return "[]" + goTypeName(ty.Elem)
 	case *HashmapType:
 		keyName := goTypeName(ty.Key)
-		// Obj keys use struct value types (not pointers) in Go maps
-		if _, ok := ty.Key.(*ObjType); ok {
-			keyName = strings.TrimPrefix(keyName, "*")
-		}
 		// Tuple keys use comparable struct types
 		if tt, ok := ty.Key.(*TupleType); ok {
 			keyName = tupleStructName(tt)
@@ -4321,9 +4472,9 @@ func goTypeName(t ZType) string {
 		return "[]interface{}"
 	case *ObjType:
 		if ty.Module != "" {
-			return "*" + ty.Module + "." + strings.ToUpper(ty.Name[:1]) + ty.Name[1:]
+			return ty.Module + "." + strings.ToUpper(ty.Name[:1]) + ty.Name[1:]
 		}
-		return "*" + ty.Name
+		return ty.Name
 	case *EnumType:
 		return ty.Name
 	case *FuncType:

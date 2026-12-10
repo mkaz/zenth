@@ -41,7 +41,7 @@ fn main() {
 	out := generate(t, src)
 	assertContains(t, out, "Item_id int `json:\"item_id\"`")
 	assertContains(t, out, "Title string `json:\"title\"`")
-	assertContains(t, out, `zenth_http_json_as[*Item](resp)`)
+	assertContains(t, out, `zenth_http_json_as[Item](resp)`)
 	assertContains(t, out, `zenth_http_json_map(resp)`)
 }
 

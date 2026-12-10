@@ -25,12 +25,13 @@ func (p *Program) nodeMarker() {}
 
 // FnDecl represents a function declaration.
 type FnDecl struct {
-	TokenPos   token.Pos
-	Name       string
-	Params     []Param
-	ReturnType *TypeExpr // nil means no return
-	Body       *Block
-	OwnerObj   string // non-empty for methods defined inside an obj
+	TokenPos    token.Pos
+	Name        string
+	Params      []Param
+	ReturnType  *TypeExpr // nil means no return
+	Body        *Block
+	OwnerObj    string // non-empty for methods defined inside an obj
+	MutatesSelf bool   // set by checker: true if an obj method mutates self
 }
 
 func (f *FnDecl) Pos() token.Pos { return f.TokenPos }
@@ -293,8 +294,6 @@ type ForInStmt struct {
 	IterRangeInclusive         bool     // set by checker: true for rangei, false for range
 	IterSetTupleStruct         string   // set by checker: struct name for set(tuple) iteration
 	IterSetTupleFieldTypes     []string // set by checker: Go types for set(tuple) conversion
-	IterHashmapObjKey          bool     // set by checker when hashmap key is an obj type
-	IterHashmapObjType         string   // Go type name of the obj key (e.g. "Point")
 	IterHashmapTupleStruct     string   // set by checker: struct name for hashmap(tuple, V) iteration
 	IterHashmapTupleFieldTypes []string // set by checker: Go types for hashmap(tuple) conversion
 }
@@ -427,7 +426,6 @@ type CallExpr struct {
 	StringMethod           string   // set by checker for built-in string methods (e.g. "split")
 	NumericMethod          string   // set by checker for built-in numeric functions (e.g. "abs_int")
 	HashmapCtor            bool     // set by checker for hashmap(K, V) constructor
-	HashmapObjKey          bool     // set by checker when hashmap key type is an obj (value-based keying)
 	HashmapKeyGoType       string   // concrete Go key type for hashmap constructor
 	HashmapValGoType       string   // concrete Go value type for hashmap constructor
 	HashmapDefaultVal      Node     // set by checker: default value expression for hashmap
@@ -464,6 +462,8 @@ type CallExpr struct {
 	HttpJsonGoType         string   // set by checker: Go target type for resp.json(T)
 	JsonMethod             bool     // set by checker: built-in .json() serialization on obj, Array, Hashmap
 	StrJsonGoType          string   // set by checker: Go target type for str.json(T) (empty for str.json() -> Hashmap(Str, Str))
+	MutatesObjMethod       bool     // set by checker: true when calling a mutating obj method
+	MutatesObjRetGoType    string   // set by checker: Go return type for mutating obj method (empty if void)
 }
 
 func (c *CallExpr) Pos() token.Pos { return c.TokenPos }
@@ -476,7 +476,6 @@ type IndexExpr struct {
 	Index                  Node
 	StrIndex               bool     // set by checker when indexing a string
 	HashmapIndex           bool     // set by checker when indexing a hashmap
-	HashmapObjKey          bool     // set by checker when indexing a hashmap with obj keys
 	HashmapTupleStruct     string   // set by checker: struct name for hashmap(tuple(...), V) indexing
 	HashmapTupleFieldTypes []string // set by checker: Go types for hashmap(tuple) conversion
 	HashmapDefaultVal      Node     // set by checker: default value for missing keys
@@ -595,7 +594,6 @@ type HashmapLitExpr struct {
 	Entries         []HashmapEntry
 	KeyGoType       string   // concrete Go key type (set by checker)
 	ValGoType       string   // concrete Go value type (set by checker)
-	ObjKey          bool     // set by checker when key type is an obj (value-based keying)
 	TupleStruct     string   // set by checker when key type is a tuple
 	TupleFieldTypes []string // set by checker: Go types of tuple fields for tuple keys
 }
