@@ -16,22 +16,48 @@ let pi = 3.14159;
 let active = true;
 ```
 
-Attempting to reassign a `let` variable is a compile-time error:
+Attempting to reassign or mutate a `let` variable is a compile-time error. Immutability is enforced across direct reassignment, `++`/`--`, field and index writes, and mutating methods on arrays, hashmaps, sets, objects, and `http.Client`:
 
 ```zenth
 let x = 5;
-x = 10;  // error: cannot assign to immutable variable 'x'
+x = 10;              // error: cannot assign to immutable variable 'x'
+x++;                 // error: cannot assign to immutable variable 'x'
+
+let nums: Array(Int) = [];
+nums.add(1);         // error: cannot call add() on immutable variable 'nums'
+nums[0] = 2;         // error: cannot mutate immutable variable 'nums'
+
+let visited = Set((0, 0));
+visited.add((1, 0)); // error: cannot call add() on immutable variable 'visited'
+
+let scores = {"Alice": 10};
+scores["Bob"] = 20;  // error: cannot mutate immutable variable 'scores'
+scores.delete("Alice"); // error: cannot call delete() on immutable variable 'scores'
+
+let ship = Ship(x=0, y=0, facing="N");
+ship.x = 5;          // error: cannot mutate immutable variable 'ship'
+ship.move(1, 0);     // error: cannot call move() on immutable variable 'ship'
 ```
+
+Read-only operations (`in`, `.contains()`, `.length()`, `.sorted()`, `.map()`, `.filter()`, and read-only object methods) work on `let` bindings.
 
 ## Mutable Variables with `var`
 
-`var` declares a mutable binding that can be reassigned:
+`var` declares a mutable binding that can be reassigned and mutated in place:
 
 ```zenth
 var counter = 0;
 counter = counter + 1;
 counter += 1;
 Println(counter);  // 2
+
+var nums: Array(Int) = [];
+nums.add(1);
+nums.add(2);
+nums[0] = 10;
+
+var visited = Set((0, 0));
+visited.add((1, 0));
 ```
 
 ## Constants with `const`

@@ -160,17 +160,22 @@ let f = Str(3.14); // "3.14"
 
 Inside interpolated strings, conversion is automatic -- `Str()` is only needed when you need a string value outside of interpolation.
 
-### Parsing with Base
+### Parsing to Integers (`.to_int()`)
 
-Use `.to_int(base)` to parse a string as an integer in a given base (2-36):
+Use `.to_int()` to parse a string as a base-10 integer, or `.to_int(base)` to parse in a given base (2-36). Leading and trailing whitespace (such as spaces, tabs, or trailing newlines from file reads) is trimmed automatically:
 
 ```zenth
+let d = " 42\n".to_int();    // 42
 let n = "ff".to_int(16);     // 255
-let b = "1010".to_int(2);    // 10
+let b = " 1010\t".to_int(2); // 10
 let o = "77".to_int(8);      // 63
 ```
 
-Without an argument, `.to_int()` parses as base 10.
+Calling `.to_int()` on an `Array(Str)` trims surrounding whitespace on each element as well:
+
+```zenth
+let nums = [" 1", "2\n", "\t3"].to_int();  // [1, 2, 3]
+```
 
 ## String Length and Emptiness
 

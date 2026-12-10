@@ -1,0 +1,12 @@
+obj Ship {
+    x: Int;
+
+    fn move(dx: Int) {
+        self.x += dx;
+    }
+}
+
+fn main() {
+    let s = Ship(x=0);
+    s.move(5);
+}

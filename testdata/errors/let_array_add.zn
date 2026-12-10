@@ -1,0 +1,4 @@
+fn main() {
+    let data: Array(Int) = [];
+    data.add(1);
+}

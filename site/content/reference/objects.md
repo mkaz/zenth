@@ -188,7 +188,7 @@ Objects containing non-comparable fields (such as `Array`, `Hashmap`, or `Set`) 
 
 ### Mutating vs. Read-Only Methods
 
-Methods that modify `self` fields (or call other mutating methods on `self`) mutate the receiver in place when called on a variable, array element, or hashmap entry:
+Methods that modify `self` fields (or call other mutating methods on `self`) mutate the receiver in place and require a `var` binding (or `self` inside a method). Calling a mutating method or writing a field on a `let` binding is a compile-time error:
 
 ```zenth
 obj Ship {
@@ -208,13 +208,17 @@ obj Ship {
 
 fn main() {
     var s = Ship(x=0, y=0, facing="N");
-    s.move(3, 4);
-    Println("{s.x}, {s.y}");                 // 3, 4
+    s.move(3, 4);                                      // ok: s is var
+    Println("{s.x}, {s.y}");                           // 3, 4
+
+    let fixed = Ship(x=-2, y=5, facing="E");
+    Println(fixed.manhattan());                        // ok: read-only method on let
+    // fixed.move(1, 0);                               // compile error: immutable variable 'fixed'
     Println(Ship(x=-2, y=5, facing="E").manhattan());  // 7
 }
 ```
 
-Read-only methods can be called directly on temporary values like `Ship(x=-2, y=5, facing="E").manhattan()`.
+Read-only methods work on `let` bindings and directly on temporary values like `Ship(x=-2, y=5, facing="E").manhattan()`.
 
 ### `nil` and Recursive Structures
 

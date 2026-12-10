@@ -1262,3 +1262,71 @@ func TestInOperatorAndContainsChecker(t *testing.T) {
 		})
 	}
 }
+
+func TestLetImmutabilityChecker(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"var array mutating methods", `fn main() { var a = [1, 2]; a.add(3); a.push(4); let _ = a.pop(); a.insert(0, 9); a.remove(0); a.extend([5]); a.rotate(1); a[0] = 10; a[0]++; }`},
+		{"var hashmap and set mutations", `fn main() { var m = {"a": 1}; m["b"] = 2; m["a"]++; m.delete("a"); var s = Set(1); s.add(2); s.remove(1); }`},
+		{"var obj field write and mutating method", `obj Counter { n: Int; fn inc() { self.n++; } fn val() -> Int { return self.n; } } fn main() { var c = Counter(n=0); c.n = 1; c.n++; c.inc(); let _ = c.val(); }`},
+		{"let obj read-only method", `obj Rect { w: Int; h: Int; fn area() -> Int { return self.w * self.h; } } fn main() { let r = Rect(w=3, h=4); let _ = r.area(); }`},
+		{"let array read-only methods", `fn main() { let a = [3, 1, 2]; let _ = a.sorted(); let _ = a.contains(2); let _ = a.length(); let _ = a.map(fn(x) x * 2); }`},
+		{"self mutation inside obj method", `obj Bag { items: Array(Int); n: Int; fn add_item(v: Int) { self.items.add(v); self.n++; } } fn main() { var b = Bag(items=[], n=0); b.add_item(1); }`},
+		{"mutating function parameters", `obj Pt { x: Int; } fn helper(s: Set(Int), m: Hashmap(Str, Int), p: Pt) { s.add(1); m["k"] = 2; p.x = 3; } fn main() { var s = Set(Int); var m = Hashmap(Str, Int); let p = Pt(x=0); helper(s, m, p); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"let array add", `fn main() { let a: Array(Int) = []; a.add(1); }`, "cannot call add() on immutable variable 'a'"},
+		{"let array push", `fn main() { let a = [1]; a.push(2); }`, "cannot call push() on immutable variable 'a'"},
+		{"let array pop", `fn main() { let a = [1]; let _ = a.pop(); }`, "cannot call pop() on immutable variable 'a'"},
+		{"let array insert", `fn main() { let a = [1]; a.insert(0, 2); }`, "cannot call insert() on immutable variable 'a'"},
+		{"let array remove", `fn main() { let a = [1]; a.remove(0); }`, "cannot call remove() on immutable variable 'a'"},
+		{"let array extend", `fn main() { let a = [1]; a.extend([2]); }`, "cannot call extend() on immutable variable 'a'"},
+		{"let array rotate", `fn main() { let a = [1, 2]; a.rotate(1); }`, "cannot call rotate() on immutable variable 'a'"},
+		{"let array index write", `fn main() { let a = [1, 2]; a[0] = 9; }`, "cannot mutate immutable variable 'a'"},
+		{"let array index inc", `fn main() { let a = [1, 2]; a[0]++; }`, "cannot mutate immutable variable 'a'"},
+		{"let hashmap write", `fn main() { let m = {"a": 1}; m["b"] = 2; }`, "cannot mutate immutable variable 'm'"},
+		{"let hashmap delete", `fn main() { let m = {"a": 1}; m.delete("a"); }`, "cannot call delete() on immutable variable 'm'"},
+		{"let hashmap nested array add", `fn main() { let m = {"a": [1]}; m["a"].add(2); }`, "cannot call add() on immutable variable 'm'"},
+		{"let set add", `fn main() { let s = Set(1); s.add(2); }`, "cannot call add() on immutable variable 's'"},
+		{"let set remove", `fn main() { let s = Set(1); s.remove(1); }`, "cannot call remove() on immutable variable 's'"},
+		{"let obj field write", `obj Pt { x: Int; } fn main() { let p = Pt(x=1); p.x = 5; }`, "cannot mutate immutable variable 'p'"},
+		{"let obj field inc", `obj Pt { x: Int; } fn main() { let p = Pt(x=1); p.x++; }`, "cannot mutate immutable variable 'p'"},
+		{"let obj multi-assign field write", `obj Pt { x: Int; y: Int; } fn main() { let p = Pt(x=1, y=2); p.x, p.y = 3, 4; }`, "cannot mutate immutable variable 'p'"},
+		{"let obj nested field write", `obj Inner { x: Int; } obj Outer { inner: Inner; } fn main() { let o = Outer(inner=Inner(x=1)); o.inner.x = 2; }`, "cannot mutate immutable variable 'o'"},
+		{"let obj nested array add", `obj Bag { items: Array(Int); } fn main() { let b = Bag(items=[1]); b.items.add(2); }`, "cannot call add() on immutable variable 'b'"},
+		{"let obj mutating method", `obj Counter { n: Int; fn inc() { self.n++; } } fn main() { let c = Counter(n=0); c.inc(); }`, "cannot call inc() on immutable variable 'c'"},
+		{"let obj transitive mutating method", `obj Counter { n: Int; fn inc() { self.n++; } fn bump() { self.inc(); } } fn main() { let c = Counter(n=0); c.bump(); }`, "cannot call bump() on immutable variable 'c'"},
+		{"let primitive inc", `fn main() { let x = 1; x++; }`, "cannot assign to immutable variable 'x'"},
+		{"const primitive inc", `fn main() { const x = 1; x++; }`, "cannot assign to constant 'x'"},
+		{"let tuple destruct inc", `fn main() { let (a, b) = (1, 2); a++; }`, "cannot assign to immutable variable 'a'"},
+		{"for-in loop var field write", `obj Pt { x: Int; } fn main() { let pts = [Pt(x=1)]; for p in pts { p.x = 2; } }`, "cannot mutate immutable variable 'p'"},
+		{"closure mutates captured let array", `fn main() { let acc: Array(Int) = []; let _ = [1].map(fn(x) { acc.add(x); return x; }); }`, "cannot call add() on immutable variable 'acc'"},
+		{"let http.Client set_header", `import "http"; fn main() { let c = http.Client(); c.set_header("X-A", "1"); }`, "cannot call set_header() on immutable variable 'c'"},
+		{"let http.Client remove_header", `import "http"; fn main() { let c = http.Client(); c.remove_header("X-A"); }`, "cannot call remove_header() on immutable variable 'c'"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}

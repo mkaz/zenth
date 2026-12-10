@@ -1,0 +1,4 @@
+fn main() {
+    let scores = {"Alice": 10};
+    scores["Bob"] = 20;
+}

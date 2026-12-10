@@ -50,8 +50,8 @@ INT_MAX                  // built-in: max Int value (9223372036854775807)
 INT_MIN                  // built-in: min Int value (-9223372036854775808)
 ```
 
-- `let` is immutable (cannot reassign)
-- `var` is mutable (can reassign)
+- `let` is strictly immutable (cannot reassign, `++`/`--`, write fields/indices, or call mutating methods like `.add()`, `.pop()`, `.rotate()`, `.delete()`, `.remove()`, or mutating `obj` methods)
+- `var` is mutable (required for reassignment, field/index writes, and all mutating methods)
 - `const` is a compile-time constant
 - User-defined variable names must start with a lowercase letter
 - No `:=` operator; `let`/`var`/`const` is the declaration signal, `=` is always assignment
@@ -81,10 +81,10 @@ let pos = Coord(1, 2);               // tuple constructor via alias
 
 **Type conversions:**
 ```zenth
-let n = Int("42");        // Str to Int
+let n = Int("42");        // Str to Int (trims surrounding whitespace, e.g. Int(" 42\n") == 42)
 let f = Float(42);        // Int to Float
 let s = Str(42);          // any to Str
-let b = Int("ff", 16);   // Str to Int with base (255)
+let b = Int("ff", 16);   // Str to Int with base (255); also trims surrounding whitespace
 let bin = Int("1010", 2); // binary string to Int (10)
 ```
 
@@ -224,8 +224,8 @@ Len("hello")                 // 5
 "hello".length()             // 5
 "".is_empty()                // true ("hello".is_empty() -> false)
 "hello".to_int()             // error; use on numeric strings
-"42".to_int()                // 42
-"ff".to_int(16)              // 255 (with base)
+"42".to_int()                // 42 (trims surrounding whitespace, e.g. " 42\n".to_int() -> 42)
+"ff".to_int(16)              // 255 (with base; trims surrounding whitespace)
 "5".is_digit()               // true (single char is a decimal digit 0-9)
 "a".is_digit()               // false
 '{"name":"Alice"}'.json(User)            // parse JSON string into typed obj (or Array(T), Hashmap(K, V), Int, Float, Bool, Str)
@@ -802,7 +802,7 @@ fn main() {
     let custom = http.request("PATCH", "https://api.example.com/users/2", json='{"name":"Bobby"}');
 
     // Stateful reusable client (like Python requests.Session) with base_url, default headers, and cookies
-    let api = http.Client(base_url="https://api.example.com", headers=headers, bearer="tok", timeout=10);
+    var api = http.Client(base_url="https://api.example.com", headers=headers, bearer="tok", timeout=10);
     api.set_header("X-App", "mytool");
     let users = api.get("/users").json(Array(User));
     api.remove_header("X-App");
@@ -922,8 +922,8 @@ Qualified types work in all type positions: function parameters, variable annota
 | `Println(...)` | Print with newline |
 | `Len(x)` | Length of string, array, or hashmap |
 | `Str(x)` | Convert any value to String |
-| `Int(x)` | Convert string or float to Int |
-| `Int(Str, base)` | Convert string to Int with base (2, 8, 16, etc.) |
+| `Int(x)` | Convert string (trims surrounding whitespace) or float to Int |
+| `Int(Str, base)` | Convert string (trims surrounding whitespace) to Int with base (2, 8, 16, etc.) |
 | `Float(x)` | Convert to Float |
 | `Ord(Str)` | Unicode codepoint of first character |
 | `Chr(Int)` | String containing the given codepoint |
@@ -1297,7 +1297,7 @@ Println(Str(flags | mask));  // 14 (0b1110)
 - Every program needs a `fn main() { ... }` entry point (except test files)
 - Statements end with semicolons `;`
 - Blocks use curly braces `{ }`
-- `let` variables cannot be reassigned; use `var` for mutable state
+- `let` variables are strictly immutable (no reassignment, field/index writes, `++`/`--`, or mutating methods like `.add()`/`.pop()`/`.delete()`/`.remove()`); use `var` for mutable state
 - Function parameters require type annotations; local variables use inference
 - String interpolation only works in double-quoted strings: `"hello {name}"`
 - Single-quoted strings are raw (no interpolation, no escape sequences): `'raw'`

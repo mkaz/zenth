@@ -401,17 +401,18 @@ let s = Str(n);    // "42"
 Println(Str(3.14)); // "3.14"
 ```
 
-Use `Int()` to convert strings or floats to integers. With two arguments, the second specifies the base:
+Use `Int()` to convert strings or floats to integers. Leading and trailing whitespace (spaces, tabs, newlines) is trimmed automatically when parsing strings, including in `Int(Array(Str))` and `.to_int()`. With two arguments, the second specifies the base:
 
 ```zenth
 let a = Int("42");         // 42
+let trimmed = Int(" 42\n"); // 42 (surrounding whitespace is trimmed)
 let b = Int(3.14);         // 3
 let bin = Int("1010", 2);  // 10 (binary)
-let hex = Int("ff", 16);   // 255 (hexadecimal)
+let hex = Int(" ff\n", 16); // 255 (hexadecimal)
 let oct = Int("77", 8);    // 63 (octal)
 ```
 
-This is equivalent to `"ff".to_int(16)` but reads more naturally as a conversion function.
+This is equivalent to `"ff".to_int(16)` but reads more naturally as a conversion function. Strings containing only whitespace or internal spaces (like `"  "` or `"1 2"`) still fail at runtime.
 
 ## Operators
 

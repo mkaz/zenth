@@ -1,0 +1,4 @@
+fn main() {
+    let visited = Set((0, 0));
+    visited.add((1, 0));
+}

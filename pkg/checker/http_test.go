@@ -74,7 +74,7 @@ fn main() {
 	let counts = r2.json(Hashmap(Str, Int));
 	Println(counts["a"]);
 
-	let client = http.Client(base_url="https://example.com", headers=h, timeout=10, bearer="tok", follow_redirects=true);
+	var client = http.Client(base_url="https://example.com", headers=h, timeout=10, bearer="tok", follow_redirects=true);
 	client.set_header("X-Test", "1");
 	client.remove_header("X-Test");
 	Println(client.base_url);

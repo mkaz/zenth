@@ -222,7 +222,7 @@ fn main() {
 	// 12. http.Client with base_url, default headers, set_header/remove_header, bearer, cookies
 	var default_h = Hashmap(Str, Str);
 	default_h["X-Test"] = "client-default";
-	let api = http.Client(base_url=base, headers=default_h, bearer="client-token");
+	var api = http.Client(base_url=base, headers=default_h, bearer="client-token");
 
 	let rc1 = api.get("/echo");
 	let ec1 = rc1.json(EchoResp);

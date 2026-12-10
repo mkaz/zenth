@@ -8,6 +8,7 @@ type Symbol struct {
 	Type        ZType
 	Mutable     bool     // true for var, false for let/const
 	IsConst     bool
+	IsParam     bool     // true for function/closure parameters
 	DefaultExpr ast.Node // default value expression for hashmap variables
 }
 

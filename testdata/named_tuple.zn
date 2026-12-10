@@ -19,7 +19,7 @@ fn main() {
     Println(v);
 
     // Array of named tuples
-    let pairs: Array(Tuple(name: Str, score: Int)) = [];
+    var pairs: Array(Tuple(name: Str, score: Int)) = [];
     pairs.add(Tuple(name="Bob", score=95));
     pairs.add(Tuple(name="Carol", score=88));
     for p in pairs {

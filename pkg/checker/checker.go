@@ -250,6 +250,15 @@ func (c *Checker) Check(prog *ast.Program) error {
 		}
 	}
 
+	// Pre-detect obj method mutations so Pass 2 can reject mutating obj method calls on 'let' bindings.
+	var objDecls []*ast.ObjDecl
+	for _, stmt := range prog.Stmts {
+		if d, ok := stmt.(*ast.ObjDecl); ok {
+			objDecls = append(objDecls, d)
+		}
+	}
+	detectObjMethodMutations(objDecls, c.objs, c.funcs)
+
 	// Pass 2: check all declarations
 	for _, stmt := range prog.Stmts {
 		c.checkNode(stmt)
@@ -758,6 +767,7 @@ func (c *Checker) checkNode(node ast.Node) ZType {
 		return TypeVoid
 	case *ast.IncDecStmt:
 		t := c.checkNode(n.Operand)
+		c.checkAssignableTarget(n.Pos(), n.Operand)
 		if !IsNumeric(t) {
 			c.errorf(n.Pos(), "++/-- requires numeric type, got %s", t)
 		}
@@ -907,7 +917,7 @@ func (c *Checker) checkFnDecl(f *ast.FnDecl) ZType {
 
 	// Bind parameters
 	for i, p := range f.Params {
-		c.scope.Define(&Symbol{Name: p.Name, Type: info.Params[i]})
+		c.scope.Define(&Symbol{Name: p.Name, Type: info.Params[i], IsParam: true})
 	}
 
 	c.checkNode(f.Body)
@@ -1087,6 +1097,62 @@ func (c *Checker) checkArrayDestructStmt(s *ast.ArrayDestructStmt) ZType {
 	return TypeVoid
 }
 
+// rootIdent returns the root identifier of a path expression (x, x.f, x[i], etc.).
+func rootIdent(node ast.Node) *ast.IdentExpr {
+	switch n := node.(type) {
+	case *ast.IdentExpr:
+		return n
+	case *ast.FieldExpr:
+		return rootIdent(n.Object)
+	case *ast.IndexExpr:
+		return rootIdent(n.Object)
+	case *ast.GroupedExpr:
+		return rootIdent(n.Expr)
+	default:
+		return nil
+	}
+}
+
+// checkAssignableTarget enforces immutability for direct assignments, field/index writes, and ++/--.
+func (c *Checker) checkAssignableTarget(pos token.Pos, target ast.Node) {
+	if ident, ok := target.(*ast.IdentExpr); ok {
+		sym := c.scope.Lookup(ident.Name)
+		if sym != nil && !sym.Mutable {
+			c.errorf(pos, "cannot assign to immutable variable '%s' (use 'var' instead of 'let')", ident.Name)
+		}
+		if sym != nil && sym.IsConst {
+			c.errorf(pos, "cannot assign to constant '%s'", ident.Name)
+		}
+		return
+	}
+	if root := rootIdent(target); root != nil && root.Name != "self" {
+		sym := c.scope.Lookup(root.Name)
+		if sym != nil && !sym.Mutable && !sym.IsParam {
+			if sym.IsConst {
+				c.errorf(pos, "cannot mutate constant '%s'", root.Name)
+			} else {
+				c.errorf(pos, "cannot mutate immutable variable '%s' (use 'var' instead of 'let')", root.Name)
+			}
+		}
+	}
+}
+
+// checkMutatingMethod enforces immutability when calling a mutating method on a receiver.
+func (c *Checker) checkMutatingMethod(pos token.Pos, receiver ast.Node, method string) {
+	root := rootIdent(receiver)
+	if root == nil || root.Name == "self" {
+		return
+	}
+	sym := c.scope.Lookup(root.Name)
+	if sym != nil && !sym.Mutable && !sym.IsParam {
+		if sym.IsConst {
+			c.errorf(pos, "cannot call %s() on constant '%s'", method, root.Name)
+		} else {
+			c.errorf(pos, "cannot call %s() on immutable variable '%s' (use 'var' instead of 'let')", method, root.Name)
+		}
+	}
+}
+
 func (c *Checker) checkAssignStmt(s *ast.AssignStmt) ZType {
 	targetType := c.checkNode(s.Target)
 	valueType := c.checkNode(s.Value)
@@ -1096,15 +1162,7 @@ func (c *Checker) checkAssignStmt(s *ast.AssignStmt) ZType {
 	}
 
 	// Check mutability
-	if ident, ok := s.Target.(*ast.IdentExpr); ok {
-		sym := c.scope.Lookup(ident.Name)
-		if sym != nil && !sym.Mutable {
-			c.errorf(s.Pos(), "cannot assign to immutable variable '%s' (use 'var' instead of 'let')", ident.Name)
-		}
-		if sym != nil && sym.IsConst {
-			c.errorf(s.Pos(), "cannot assign to constant '%s'", ident.Name)
-		}
-	}
+	c.checkAssignableTarget(s.Pos(), s.Target)
 
 	if s.Op == token.Assign {
 		if c.isTypedEmptyLiteralAssignment(s.Value, targetType, valueType) {
@@ -1142,15 +1200,7 @@ func (c *Checker) checkMultiAssignStmt(s *ast.MultiAssignStmt) ZType {
 			c.errorf(s.Pos(), "cannot assign to tuple element .%d", field.TupleIndex)
 		}
 		// Check mutability
-		if ident, ok := target.(*ast.IdentExpr); ok {
-			sym := c.scope.Lookup(ident.Name)
-			if sym != nil && !sym.Mutable {
-				c.errorf(s.Pos(), "cannot assign to immutable variable '%s' (use 'var' instead of 'let')", ident.Name)
-			}
-			if sym != nil && sym.IsConst {
-				c.errorf(s.Pos(), "cannot assign to constant '%s'", ident.Name)
-			}
-		}
+		c.checkAssignableTarget(s.Pos(), target)
 		if valueType == TypeNil {
 			if _, isObj := targetType.(*ObjType); isObj {
 				c.errorf(s.Pos(), "cannot use nil as %s (objects are value types and cannot be nil)", targetType)
@@ -1619,6 +1669,9 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			methodKey = st.Name + "." + field.Field
 		}
 		if info, ok := c.funcs[methodKey]; ok {
+			if info.MutatesSelf {
+				c.checkMutatingMethod(e.Pos(), field.Object, field.Field)
+			}
 			e.ResolvedFunc = methodKey
 			c.checkArgs(e, info)
 			return info.Return
@@ -1631,6 +1684,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 		if sliceType, ok := objType.(*SliceType); ok {
 			switch field.Field {
 			case "pop":
+				c.checkMutatingMethod(e.Pos(), field.Object, "pop")
 				if len(e.Args) > 1 {
 					c.errorf(e.Pos(), "pop() takes 0 or 1 arguments, got %d", len(e.Args))
 				}
@@ -1643,6 +1697,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return sliceType.Elem
 			case "add":
+				c.checkMutatingMethod(e.Pos(), field.Object, "add")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "add() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -1655,6 +1710,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return TypeVoid
 			case "push":
+				c.checkMutatingMethod(e.Pos(), field.Object, "push")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "push() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -1966,6 +2022,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return sliceType.Elem
 			case "insert":
+				c.checkMutatingMethod(e.Pos(), field.Object, "insert")
 				if len(e.Args) != 2 {
 					c.errorf(e.Pos(), "insert() takes exactly 2 arguments (index, elem), got %d", len(e.Args))
 				}
@@ -1984,6 +2041,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return TypeVoid
 			case "remove":
+				c.checkMutatingMethod(e.Pos(), field.Object, "remove")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "remove() takes exactly 1 argument (index), got %d", len(e.Args))
 				}
@@ -2008,6 +2066,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return sliceType
 			case "extend":
+				c.checkMutatingMethod(e.Pos(), field.Object, "extend")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "extend() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -2020,11 +2079,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SliceMethod = true
 				return TypeVoid
 			case "rotate":
-				if ident, ok := field.Object.(*ast.IdentExpr); ok {
-					if sym := c.scope.Lookup(ident.Name); sym != nil && !sym.Mutable {
-						c.errorf(e.Pos(), "cannot call rotate() on immutable variable '%s' (use 'var' instead of 'let')", ident.Name)
-					}
-				}
+				c.checkMutatingMethod(e.Pos(), field.Object, "rotate")
 				if len(e.Args) > 1 {
 					c.errorf(e.Pos(), "rotate() takes 0 or 1 arguments, got %d", len(e.Args))
 				}
@@ -2563,6 +2618,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				c.errorf(e.Pos(), "type %s has no method 'exists' (use .contains() or 'in')", objType)
 				return TypeBool
 			case "delete":
+				c.checkMutatingMethod(e.Pos(), field.Object, "delete")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "delete() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -2614,6 +2670,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 			}
 			switch field.Field {
 			case "add":
+				c.checkMutatingMethod(e.Pos(), field.Object, "add")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "add() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -2646,6 +2703,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				c.errorf(e.Pos(), "type %s has no method 'exists' (use .contains() or 'in')", objType)
 				return TypeBool
 			case "remove":
+				c.checkMutatingMethod(e.Pos(), field.Object, "remove")
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "remove() takes exactly 1 argument, got %d", len(e.Args))
 				}
@@ -4285,7 +4343,7 @@ func (c *Checker) checkClosureExpr(e *ast.ClosureExpr, expectedParamType ZType) 
 			pType = TypeVoid
 		}
 		paramTypes = append(paramTypes, pType)
-		c.scope.Define(&Symbol{Name: p.Name, Type: pType})
+		c.scope.Define(&Symbol{Name: p.Name, Type: pType, IsParam: true})
 		goParams = append(goParams, p.Name+" "+goTypeName(pType))
 	}
 
@@ -4339,7 +4397,7 @@ func (c *Checker) checkClosureExprTuple(e *ast.ClosureExpr, tt *TupleType) ZType
 			pType = declared
 		}
 		paramTypes = append(paramTypes, pType)
-		c.scope.Define(&Symbol{Name: p.Name, Type: pType})
+		c.scope.Define(&Symbol{Name: p.Name, Type: pType, IsParam: true})
 		goTypes = append(goTypes, goTypeName(pType))
 	}
 

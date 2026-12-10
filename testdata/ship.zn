@@ -15,7 +15,7 @@ obj Ship {
 }
 
 fn main() {
-    let s = Ship(x=0, y=0, facing="N");
+    var s = Ship(x=0, y=0, facing="N");
     s.rotateLeft();
     Println(s.facing);
 }

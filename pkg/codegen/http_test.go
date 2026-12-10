@@ -54,7 +54,7 @@ fn fetch(c: req.Client) -> req.Response {
 }
 
 fn main() {
-	let c = req.Client(base_url="https://api.example.com", bearer="secret");
+	var c = req.Client(base_url="https://api.example.com", bearer="secret");
 	c.set_header("X-App", "zenth");
 	let r = fetch(c);
 	r.raise_for_status();

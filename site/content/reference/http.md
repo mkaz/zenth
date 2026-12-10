@@ -275,8 +275,8 @@ All options to `http.Client(...)` are optional named arguments:
 ### Client Methods & Fields
 
 - `client.get(url, ...)`, `client.post(url, ...)`, `client.put(url, ...)`, `client.patch(url, ...)`, `client.delete(url, ...)`, `client.head(url, ...)`, `client.options(url, ...)`, `client.request(method, url, ...)` — accept the same options as module-level functions; per-request options override client defaults
-- `client.set_header(name, value)` — add or update a default header
-- `client.remove_header(name)` — remove a default header (case-insensitive)
+- `client.set_header(name, value)` — add or update a default header (requires `var` client)
+- `client.remove_header(name)` — remove a default header, case-insensitive (requires `var` client)
 - `client.base_url` (`Str`) — the configured base URL
 - `client.headers` (`Hashmap(Str, Str)`) — the client's default headers
 

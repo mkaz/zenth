@@ -962,6 +962,16 @@ func TestBuildAndRun(t *testing.T) {
 				"alias=1,true,2,true,1,true",
 			},
 		},
+		{
+			file: "int_whitespace.zn",
+			contains: []string{
+				"int_basic=3,42,-7,9",
+				"to_int=3,-15",
+				"int_base=255,10,63",
+				"arr_int=1,2,-3|10,20",
+				"aoc_last=3",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1132,6 +1142,26 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/set_init_empty_array.zn",
 			errMsg: "cannot infer element type",
+		},
+		{
+			file:   "errors/let_array_add.zn",
+			errMsg: "cannot call add() on immutable variable 'data'",
+		},
+		{
+			file:   "errors/let_obj_field_write.zn",
+			errMsg: "cannot mutate immutable variable 'c'",
+		},
+		{
+			file:   "errors/let_obj_mutating_method.zn",
+			errMsg: "cannot call move() on immutable variable 's'",
+		},
+		{
+			file:   "errors/let_set_add.zn",
+			errMsg: "cannot call add() on immutable variable 'visited'",
+		},
+		{
+			file:   "errors/let_hashmap_write.zn",
+			errMsg: "cannot mutate immutable variable 'scores'",
 		},
 		{
 			file:   "errors/closure_filter_bool.zn",
@@ -1524,6 +1554,51 @@ func TestCompileErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.errMsg) {
 				t.Errorf("expected error containing %q, got: %v", tt.errMsg, err)
+			}
+		})
+	}
+}
+
+func TestIntTrimWhitespaceRuntimeErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "whitespace only",
+			src:  `fn main() { let n = Int("  \n"); Println(n); }`,
+			want: `cannot convert "  \n" to int`,
+		},
+		{
+			name: "internal whitespace",
+			src:  `fn main() { let n = "1 2".to_int(); Println(n); }`,
+			want: `cannot convert "1 2" to int`,
+		},
+		{
+			name: "base whitespace only",
+			src:  `fn main() { let n = Int(" \t ", 16); Println(n); }`,
+			want: `cannot convert " \t " to int with base 16`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			srcPath := filepath.Join(dir, "main.zn")
+			binPath := filepath.Join(dir, "main")
+			if err := os.WriteFile(srcPath, []byte(tc.src), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := Build(Options{Input: srcPath, Output: binPath}); err != nil {
+				t.Fatalf("build failed: %v", err)
+			}
+			out, err := exec.Command(binPath).CombinedOutput()
+			if err == nil {
+				t.Fatalf("expected runtime error, got exit 0 with output: %s", out)
+			}
+			if !strings.Contains(string(out), tc.want) {
+				t.Errorf("expected output containing %q, got: %s", tc.want, out)
 			}
 		})
 	}

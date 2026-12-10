@@ -281,6 +281,9 @@ func (c *Checker) checkHttpClientMethod(e *ast.CallExpr, method string) ZType {
 		e.HttpClientCall = "request"
 		return TypeHttpResponse
 	case "set_header":
+		if field, ok := e.Callee.(*ast.FieldExpr); ok {
+			c.checkMutatingMethod(e.Pos(), field.Object, method)
+		}
 		if len(e.Args) != 2 {
 			c.errorf(e.Pos(), "set_header() takes exactly 2 arguments (name, value), got %d", len(e.Args))
 			return TypeVoid
@@ -299,6 +302,9 @@ func (c *Checker) checkHttpClientMethod(e *ast.CallExpr, method string) ZType {
 		e.HttpClientCall = "set_header"
 		return TypeVoid
 	case "remove_header":
+		if field, ok := e.Callee.(*ast.FieldExpr); ok {
+			c.checkMutatingMethod(e.Pos(), field.Object, method)
+		}
 		if len(e.Args) != 1 {
 			c.errorf(e.Pos(), "remove_header() takes exactly 1 argument (name), got %d", len(e.Args))
 			return TypeVoid

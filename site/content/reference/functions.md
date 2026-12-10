@@ -144,7 +144,7 @@ Zenth provides several built-in functions that are always available:
 | `Println(x, [enabled])` | Print `x` with a newline; print only when `enabled` is `true` (default) |
 | `Len(x)` | Return the length of a string or array |
 | `Str(x)` | Convert any value to its string representation |
-| `Int(x)` / `Int(Str, base)` | Convert to `Int` (optional base for string input) |
+| `Int(x)` / `Int(Str, base)` | Convert to `Int` (trims surrounding whitespace on strings; optional base) |
 | `Float(x)` | Convert to `Float` |
 | `Ord(Str)` / `Chr(Int)` | Convert between character and Unicode codepoint |
 | `Abs(x)` | Absolute value for `Int` or `Float` |
@@ -195,11 +195,13 @@ Zenth provides several built-in functions that are always available:
 ```zenth
 fn main() {
     let whole = Int("42");
+    let trimmed = Int(" 42\n");   // surrounding whitespace is trimmed automatically
     let hex = Int("ff", 16);
     let pi = Float("3.14159");
     let ratio = Float(7) / Float(2);
 
     Println("whole=" + Str(whole));
+    Println("trimmed=" + Str(trimmed));
     Println("hex=" + Str(hex));
     Println("pi=" + Str(pi));
     Println("ratio=" + Str(ratio));

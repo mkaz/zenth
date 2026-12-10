@@ -237,13 +237,16 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	g.writeln("")
 
 	// Import fmt when used by print/println, interpolation, or helper functions
-	if g.needsFmt || g.needsIntConv || g.needsF64Conv || g.needsSliceToInt || g.needsSliceToStr || g.needsAssert || g.needsAssertEq {
+	if g.needsFmt || g.needsIntConv || g.needsIntBase || g.needsF64Conv || g.needsSliceToInt || g.needsSliceToF64 || g.needsSliceToStr || g.needsAssert || g.needsAssertEq {
 		g.imports["fmt"] = ""
 	}
 	if g.needsFile {
 		g.imports["os"] = ""
 		g.imports["strings"] = ""
 		g.imports["path/filepath"] = ""
+	}
+	if g.needsIntConv || g.needsIntBase || g.needsSliceToInt {
+		g.imports["strings"] = ""
 	}
 	if g.needsIntConv || g.needsF64Conv || g.needsSliceToInt || g.needsSliceToF64 || g.needsIntBase || g.needsToBase {
 		g.imports["strconv"] = ""
@@ -679,7 +682,7 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\t\tif x { return 1 }")
 		g.writeln("\t\treturn 0")
 		g.writeln("\tcase string:")
-		g.writeln("\t\tn, err := strconv.Atoi(x)")
+		g.writeln("\t\tn, err := strconv.Atoi(strings.TrimSpace(x))")
 		g.writeln("\t\tif err != nil {")
 		g.writeln("\t\t\tfmt.Fprintf(os.Stderr, \"error: cannot convert %q to int\\n\", x)")
 		g.writeln("\t\t\tos.Exit(1)")
@@ -695,7 +698,7 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	}
 	if g.needsIntBase {
 		g.writeln("func zenth_int_base(s string, base int) int {")
-		g.writeln("\tn, err := strconv.ParseInt(s, base, 64)")
+		g.writeln("\tn, err := strconv.ParseInt(strings.TrimSpace(s), base, 64)")
 		g.writeln("\tif err != nil {")
 		g.writeln("\t\tfmt.Fprintf(os.Stderr, \"error: cannot convert %q to int with base %d\\n\", s, base)")
 		g.writeln("\t\tos.Exit(1)")
@@ -740,7 +743,7 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\tswitch xs := s.(type) {")
 		g.writeln("\tcase []interface{}:")
 		g.writeln("\t\tfor _, v := range xs {")
-		g.writeln("\t\t\tn, err := strconv.Atoi(fmt.Sprint(v))")
+		g.writeln("\t\t\tn, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(v)))")
 		g.writeln("\t\t\tif err != nil {")
 		g.writeln("\t\t\t\tfmt.Fprintf(os.Stderr, \"error: cannot convert %q to int\\n\", fmt.Sprint(v))")
 		g.writeln("\t\t\t\tos.Exit(1)")
@@ -749,7 +752,7 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\t\t}")
 		g.writeln("\tcase []string:")
 		g.writeln("\t\tfor _, v := range xs {")
-		g.writeln("\t\t\tn, err := strconv.Atoi(v)")
+		g.writeln("\t\t\tn, err := strconv.Atoi(strings.TrimSpace(v))")
 		g.writeln("\t\t\tif err != nil {")
 		g.writeln("\t\t\t\tfmt.Fprintf(os.Stderr, \"error: cannot convert %q to int\\n\", v)")
 		g.writeln("\t\t\t\tos.Exit(1)")

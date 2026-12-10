@@ -928,3 +928,22 @@ func TestSetInitElemsCodegen(t *testing.T) {
 	assertContains(t, out, "zenth_to_ZenthTuple_int_int([]interface{}{0, 0})")
 	assertContains(t, out, "make(map[int]struct{}, 3)")
 }
+
+func TestIntTrimWhitespaceCodegen(t *testing.T) {
+	t.Run("Int scalar", func(t *testing.T) {
+		out := generate(t, `fn main() { let n = Int("3\n"); let _ = n; }`)
+		assertContains(t, out, `"strings"`)
+		assertContains(t, out, `strconv.Atoi(strings.TrimSpace(x))`)
+	})
+	t.Run("Int with base", func(t *testing.T) {
+		out := generate(t, `fn main() { let n = Int(" ff\n", 16); let _ = n; }`)
+		assertContains(t, out, `"strings"`)
+		assertContains(t, out, `"fmt"`)
+		assertContains(t, out, `strconv.ParseInt(strings.TrimSpace(s), base, 64)`)
+	})
+	t.Run("slice to_int", func(t *testing.T) {
+		out := generate(t, `fn main() { let ns = [" 1 ", "2\n"].to_int(); let _ = ns; }`)
+		assertContains(t, out, `"strings"`)
+		assertContains(t, out, `strconv.Atoi(strings.TrimSpace(v))`)
+	})
+}

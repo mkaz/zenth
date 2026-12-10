@@ -6,7 +6,7 @@ fn main() {
     let decoded = http.url_decode(encoded);
     Println("decoded=" + decoded);
 
-    let client = http.Client(base_url="https://api.example.com", timeout=10);
+    var client = http.Client(base_url="https://api.example.com", timeout=10);
     client.set_header("X-App", "zenth");
     Println("base=" + client.base_url);
     Println("hdr=" + client.headers["X-App"]);

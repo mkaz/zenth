@@ -1,0 +1,31 @@
+fn main() {
+    // Int() trims surrounding whitespace (spaces, tabs, newlines, CR)
+    let cr = Chr(13);
+    let a = Int("3\n");
+    let b = Int("  42  ");
+    let c = Int("\t-7" + cr + "\n");
+    let d = Int("+9\n");
+    Println("int_basic={a},{b},{c},{d}");
+
+    // .to_int() trims surrounding whitespace
+    let e = "3\n".to_int();
+    let f = "  -15\t\n".to_int();
+    Println("to_int={e},{f}");
+
+    // Int(str, base) and .to_int(base) trim surrounding whitespace
+    let h = Int(" ff \n", 16);
+    let bin = Int("\t1010" + cr + "\n", 2);
+    let oct = " 77\n".to_int(8);
+    Println("int_base={h},{bin},{oct}");
+
+    // Array(Str).to_int() and Int(Array(Str)) trim each element
+    let arr1 = [" 1", "2\n", "\t-3" + cr + "\n"].to_int();
+    let arr2 = Int([" 10 ", "20\n"]);
+    Println("arr_int={arr1[0]},{arr1[1]},{arr1[2]}|{arr2[0]},{arr2[1]}");
+
+    // Typical file input with trailing newline
+    let inp = "R2, L3\n";
+    let pairs = inp.split(", ");
+    let last_dist = Int(pairs[1][1:]);
+    Println("aoc_last={last_dist}");
+}
