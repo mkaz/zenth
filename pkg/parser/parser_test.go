@@ -922,3 +922,52 @@ func TestHashmapLiteralEntries(t *testing.T) {
 		t.Errorf("expected second value 2, got %#v", lit.Entries[1].Value)
 	}
 }
+
+// ---------- Parenthesized Tuple Literals ----------
+
+func TestParenTupleLiteral(t *testing.T) {
+	prog := parse(t, `let p = (0, 1);`)
+	stmt := prog.Stmts[0].(*ast.LetStmt)
+	tup, ok := stmt.Value.(*ast.TupleLitExpr)
+	if !ok {
+		t.Fatalf("expected TupleLitExpr, got %T", stmt.Value)
+	}
+	if len(tup.Elements) != 2 || tup.Names != nil {
+		t.Fatalf("expected 2 positional elements, got len=%d names=%v", len(tup.Elements), tup.Names)
+	}
+
+	// Trailing comma & 1-tuple
+	prog1 := parse(t, `let single = (42,);`)
+	tup1, ok := prog1.Stmts[0].(*ast.LetStmt).Value.(*ast.TupleLitExpr)
+	if !ok || len(tup1.Elements) != 1 {
+		t.Fatalf("expected 1-element TupleLitExpr, got %#v", prog1.Stmts[0].(*ast.LetStmt).Value)
+	}
+
+	// Grouped expression without comma stays GroupedExpr
+	progGrp := parse(t, `let g = (1 + 2);`)
+	if _, ok := progGrp.Stmts[0].(*ast.LetStmt).Value.(*ast.GroupedExpr); !ok {
+		t.Fatalf("expected GroupedExpr for (1 + 2), got %T", progGrp.Stmts[0].(*ast.LetStmt).Value)
+	}
+}
+
+func TestParenNamedTupleLiteral(t *testing.T) {
+	prog := parse(t, `let p: (x: Int, y: Int) = (x=1, y=2);`)
+	stmt := prog.Stmts[0].(*ast.LetStmt)
+	if !stmt.Type.IsTuple || len(stmt.Type.ParamNames) != 2 || stmt.Type.ParamNames[0] != "x" || stmt.Type.ParamNames[1] != "y" {
+		t.Fatalf("expected named tuple type (x: Int, y: Int), got %#v", stmt.Type)
+	}
+	tup, ok := stmt.Value.(*ast.TupleLitExpr)
+	if !ok {
+		t.Fatalf("expected TupleLitExpr, got %T", stmt.Value)
+	}
+	if len(tup.Names) != 2 || tup.Names[0] != "x" || tup.Names[1] != "y" {
+		t.Fatalf("expected names [x y], got %v", tup.Names)
+	}
+}
+
+func TestParenTupleErrors(t *testing.T) {
+	parseExpectError(t, `fn main() { let t = (); }`)
+	parseExpectError(t, `fn main() { let t = (x=1); }`)
+	parseExpectError(t, `fn main() { let t = (x=1, 2); }`)
+	parseExpectError(t, `fn main() { let t = (1, y=2); }`)
+}

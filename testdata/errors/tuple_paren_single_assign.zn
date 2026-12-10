@@ -1,0 +1,5 @@
+fn main() {
+    let x = 1;
+    let b = (x = 1);
+    Println(b);
+}

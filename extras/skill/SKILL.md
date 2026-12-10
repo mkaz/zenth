@@ -504,22 +504,31 @@ let j4 = [1, 2, 3].json(pretty=true, indent=4); // multi-line with 4-space inden
 ### Tuples
 
 ```zenth
-// Positional tuple
-let pair = Tuple("hello", 42);
+// Positional tuple: (a, b) literal or Tuple(a, b)
+let pair = ("hello", 42);
 Println(pair.0);           // "hello"
 Println(pair.1);           // "42"
+let single = (42,);        // 1-element tuple requires trailing comma
+let nested = ((1, 2), (3, 4));
+Println(nested.0.1);       // 2 (chained tuple indexing)
 
-// Named tuple
-let person = Tuple(name="Alice", age=30);
+// Named tuple: (name=val, ...) or Tuple(name=val, ...)
+let person = (name="Alice", age=30);
 Println(person.name);      // "Alice"
 Println(person.age);       // "30"
 Println(person.0);         // also works by index
 
-// Type annotation
-let t: Tuple(key: Str, value: Int) = Tuple(key="x", value=42);
+// Type annotations: (T1, T2) / (name: T1, ...) or Tuple(...)
+let t: (key: Str, value: Int) = (key="x", value=42);
 
-// Destructuring
+// Destructuring (works with match expressions too)
 let (k, v) = t;
+let (dx, dy) = match dir {
+    "N" => (0, 1),
+    "E" => (1, 0),
+    "S" => (0, -1),
+    _   => (-1, 0),
+};
 
 // Destructuring in for-in loops
 for (name, score) in Zip(["Alice", "Bob"], [95, 87]) {
@@ -529,9 +538,9 @@ for (i, item) in items.enumerate() {
     Println("{i}: {item}");
 }
 
-// Array of named tuples
-let pairs: Array(Tuple(name: Str, score: Int)) = [];
-pairs.add(Tuple(name="Bob", score=95));
+// Array of tuples
+var pairs: Array((name: Str, score: Int)) = [];
+pairs.add((name="Bob", score=95));
 for p in pairs {
     Println("{p.name}: {Str(p.score)}");
 }
@@ -608,12 +617,12 @@ Println(grid.exists(Point(x=1, y=2))); // true
 grid.delete(Point(x=1, y=2));
 
 // Tuple keys (composite keys for multi-dimensional lookups)
-var cells = Hashmap(Tuple(Int,Int),Str);
-cells[Tuple(0, 0)] = "origin";
-cells[Tuple(1, 2)] = "point";
-Println(cells[Tuple(0, 0)]);        // "origin"
-Println(cells.exists(Tuple(1, 2))); // true
-cells.delete(Tuple(1, 2));
+var cells = Hashmap((Int, Int), Str);  // or Hashmap(Tuple(Int, Int), Str)
+cells[(0, 0)] = "origin";
+cells[(1, 2)] = "point";
+Println(cells[(0, 0)]);        // "origin"
+Println(cells.exists((1, 2))); // true
+cells.delete((1, 2));
 ```
 
 ### Sets
@@ -642,14 +651,14 @@ for n in nums {
 }
 
 // Set of tuples (composite keys without string round-tripping)
-var dots = Set(Tuple(Int,Int));
-dots.add(Tuple(6, 10));
-dots.add(Tuple(0, 14));
-dots.add(Tuple(6, 10));  // duplicate, ignored
-if dots.exists(Tuple(6, 10)) {
+var dots = Set((Int, Int));    // or Set(Tuple(Int, Int))
+dots.add((6, 10));
+dots.add((0, 14));
+dots.add((6, 10));  // duplicate, ignored
+if dots.exists((6, 10)) {
     Println("found");
 }
-dots.remove(Tuple(0, 14));
+dots.remove((0, 14));
 for dot in dots {
     Println("{dot.0},{dot.1}");
 }

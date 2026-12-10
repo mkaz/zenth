@@ -286,17 +286,17 @@ Tuple elements must be comparable types (scalars, strings, booleans). Tuples con
 
 ### Tuples
 
-Tuples are fixed-size ordered values that can hold mixed types. They support both positional and named fields:
+Tuples are fixed-size ordered values that can hold mixed types. Create them with `(a, b)` literal syntax or `Tuple(a, b)` — both positional and named forms are supported:
 
 ```zenth
-let t = Tuple("a", 1);
-Println(t.0);      // positional access
+let t = ("a", 1);          // or Tuple("a", 1)
+Println(t.0);              // positional access
 
-let person = Tuple(name="Alice", age=30);
-Println(person.name);  // named access
+let person = (name="Alice", age=30);  // or Tuple(name="Alice", age=30)
+Println(person.name);      // named access
 ```
 
-See [Tuples]({{< relref "tuples" >}}) for named tuples, destructuring, and usage in functions.
+See [Tuples]({{< relref "tuples" >}}) for shorthand tuple types, single-element tuples, destructuring, and usage in functions.
 
 ### Objects
 

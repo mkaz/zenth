@@ -7,28 +7,64 @@ Tuples are fixed-size ordered values that can hold mixed types. They come in two
 
 ## Positional Tuples
 
-Use `Tuple(...)` to create a tuple with values accessed by numeric index:
+Use `(a, b)` literal syntax (or `Tuple(a, b)`) to create a tuple with values accessed by numeric index:
 
 ```zenth
-let t = Tuple("hello", 42);
+let t = ("hello", 42);
 Println(t.0);       // "hello"
 Println(t.1);       // "42"
+
+// Equivalent verbose form:
+let t2 = Tuple("hello", 42);
 ```
 
-With a type annotation:
+A trailing comma is allowed, and a single-element tuple requires a trailing comma to distinguish it from a parenthesized expression:
 
 ```zenth
-let pair: Tuple(Str,Int) = Tuple("age", 30);
+let single = (42,);    // 1-element tuple
+let grouped = (1 + 2); // grouped Int expression, not a tuple
+```
+
+With a type annotation (using either `(T1, T2)` or `Tuple(T1, T2)`):
+
+```zenth
+let pair: (Str, Int) = ("age", 30);
+let pair2: Tuple(Str, Int) = Tuple("age", 30);
+```
+
+Tuple literals work naturally in `match` expressions, `if` expressions, closures, arrays, sets, and hashmaps:
+
+```zenth
+let (dx, dy) = match dir {
+    "N" => (0, 1),
+    "E" => (1, 0),
+    "S" => (0, -1),
+    _   => (-1, 0),
+};
+
+let dirs = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+let squares = [1, 2, 3].map(fn(n) (n, n * n));
+```
+
+Nested tuples support chained numeric indexing:
+
+```zenth
+let nested = ((1, 2), (3, 4));
+Println(nested.0.0);  // 1
+Println(nested.1.1);  // 4
 ```
 
 ## Named Tuples
 
-Named tuples add field names so you can access elements by name. Use `=` for values and `:` for types:
+Named tuples add field names so you can access elements by name. Use `=` for values and `:` for types—both `(x=1, y=2)` and `Tuple(x=1, y=2)` work:
 
 ```zenth
-let person = Tuple(name="Alice", age=30);
+let person = (name="Alice", age=30);
 Println(person.name);       // "Alice"
 Println(person.age);        // "30"
+
+// Equivalent verbose form:
+let person2 = Tuple(name="Alice", age=30);
 ```
 
 Numeric index access still works on named tuples:
@@ -41,19 +77,22 @@ Println(person.1);          // "30"
 With a type annotation:
 
 ```zenth
-let t: Tuple(key: Str, value: Int) = Tuple(key="x", value=42);
+let t: (key: Str, value: Int) = (key="x", value=42);
+let t2: Tuple(key: Str, value: Int) = Tuple(key="x", value=42);
 ```
+
+A single-field named tuple literal in parentheses requires a trailing comma (`(x=1,)`) so typos like `(x = 1)` are caught as syntax errors.
 
 A tuple must be all-named or all-positional. Mixing is a compile error:
 
 ```zenth
-let bad = Tuple(name="foo", 42);  // error: cannot mix named and positional
+let bad = (name="foo", 42);  // error: cannot mix named and positional
 ```
 
 Named and positional tuples are distinct types — you cannot assign one to the other:
 
 ```zenth
-let t: Tuple(name: Str, age: Int) = Tuple("Alice", 30);  // error: type mismatch
+let t: (name: Str, age: Int) = ("Alice", 30);  // error: type mismatch
 ```
 
 ## Function Parameters and Return Types
@@ -154,17 +193,17 @@ for (_, val) in pairs {
 
 ## Tuples as Hashmap and Set Keys
 
-Tuples with comparable element types (built-in types like `Int`, `Str`, `Float`, `Bool`) can be used as hashmap keys and set elements:
+Tuples with comparable element types (built-in types like `Int`, `Str`, `Float`, `Bool`, enums, or comparable objects) can be used as hashmap keys and set elements. Both `(Int, Int)` and `Tuple(Int, Int)` work in type positions and constructor calls:
 
 ```zenth
-var grid = Hashmap(Tuple(Int,Int),Str);
-grid[Tuple(0, 0)] = "origin";
-grid[Tuple(1, 2)] = "point";
-Println(grid[Tuple(0, 0)]);  // "origin"
+var grid = Hashmap((Int, Int), Str);
+grid[(0, 0)] = "origin";
+grid[(1, 2)] = "point";
+Println(grid[(0, 0)]);  // "origin"
 
-var visited = Set(Tuple(Int,Int));
-visited.add(Tuple(3, 4));
-Println(visited.exists(Tuple(3, 4)));  // true
+var visited = Set((Int, Int));
+visited.add((3, 4));
+Println(visited.exists((3, 4)));  // true
 ```
 
 See the [Hashmaps](hashmaps.md) and [Sets](sets.md) docs for more details.
@@ -174,17 +213,17 @@ See the [Hashmaps](hashmaps.md) and [Sets](sets.md) docs for more details.
 Tuples nest naturally inside arrays:
 
 ```zenth
-let pairs: Array(Tuple(Str,Str)) = [];
-pairs.add(Tuple("left", "right"));
+var pairs: Array((Str, Str)) = [];
+pairs.add(("left", "right"));
 Println(pairs[0].0 + ":" + pairs[0].1);
 ```
 
 With named tuples:
 
 ```zenth
-let people: Array(Tuple(name: Str, score: Int)) = [];
-people.add(Tuple(name="Bob", score=95));
-people.add(Tuple(name="Carol", score=88));
+var people: Array((name: Str, score: Int)) = [];
+people.add((name="Bob", score=95));
+people.add((name="Carol", score=88));
 
 for p in people {
     Println(p.name + ": " + Str(p.score));

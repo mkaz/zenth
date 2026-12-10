@@ -3787,6 +3787,9 @@ func (c *Checker) isTypeRefArg(arg ast.Node) bool {
 			return false
 		}
 	case *ast.TupleLitExpr:
+		if len(n.Elements) == 0 || n.Names != nil {
+			return false
+		}
 		for _, elem := range n.Elements {
 			if !c.isTypeRefArg(elem) {
 				return false

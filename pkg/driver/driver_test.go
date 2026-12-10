@@ -891,6 +891,24 @@ func TestBuildAndRun(t *testing.T) {
 				"tree=1,2",
 			},
 		},
+		{
+			file: "tuple_literal.zn",
+			contains: []string{
+				"match_delta=1,0",
+				"revisited=0,0",
+				"visited_len=4",
+				"grid=start:goal",
+				"lit_map=#:@",
+				"dirs_sum=0,0",
+				"if_tuple=10,20",
+				"nested=1,4",
+				"single=99",
+				"inline_access=ok",
+				"named=5,8:11,22",
+				"closure=3:9",
+				"grouped=20:-1",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1405,6 +1423,18 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/obj_non_comparable_exists.zn",
 			errMsg: "non-comparable fields",
+		},
+		{
+			file:   "errors/tuple_empty.zn",
+			errMsg: "empty tuple () is not allowed",
+		},
+		{
+			file:   "errors/tuple_paren_mixed.zn",
+			errMsg: "cannot mix named and positional tuple fields",
+		},
+		{
+			file:   "errors/tuple_paren_single_assign.zn",
+			errMsg: "expected ',' in named tuple literal",
 		},
 	}
 

@@ -165,21 +165,42 @@ func (p *Parser) parseParams() []ast.Param {
 func (p *Parser) parseTypeExpr() *ast.TypeExpr {
 	pos := p.cur().Pos
 
-	// Shorthand tuple type: (T1, T2, ...)
+	// Shorthand tuple type: (T1, T2, ...) or (name: T1, name: T2, ...)
 	if p.peek() == token.LParen {
 		p.advance() // consume (
 		var params []*ast.TypeExpr
+		var paramNames []string
+		named := p.peek() == token.Ident && p.peekAt(1) == token.Colon
 		if p.peek() != token.RParen {
-			for {
-				params = append(params, p.parseTypeExpr())
-				if p.peek() != token.Comma {
-					break
+			if named {
+				for {
+					nameTok := p.expect(token.Ident)
+					p.expect(token.Colon)
+					paramNames = append(paramNames, nameTok.Literal)
+					params = append(params, p.parseTypeExpr())
+					if p.peek() != token.Comma {
+						break
+					}
+					p.advance() // consume ,
+					if p.peek() == token.RParen {
+						break
+					}
 				}
-				p.advance() // consume ,
+			} else {
+				for {
+					params = append(params, p.parseTypeExpr())
+					if p.peek() != token.Comma {
+						break
+					}
+					p.advance() // consume ,
+					if p.peek() == token.RParen {
+						break
+					}
+				}
 			}
 		}
 		p.expect(token.RParen)
-		return &ast.TypeExpr{TokenPos: pos, Name: "Tuple", IsTuple: true, Params: params}
+		return &ast.TypeExpr{TokenPos: pos, Name: "Tuple", IsTuple: true, Params: params, ParamNames: paramNames}
 	}
 
 	// Array type: array(T)
@@ -922,6 +943,18 @@ func (p *Parser) parsePostfix() ast.Node {
 		case token.Dot:
 			tok := p.advance()
 			fieldTok := p.cur()
+			if fieldTok.Type == token.FloatLit {
+				// Chained tuple index access like nested.0.1 lexes "0.1" as a FloatLit;
+				// split into two consecutive tuple index field accesses.
+				parts := strings.Split(p.advance().Literal, ".")
+				if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+					expr = &ast.FieldExpr{TokenPos: tok.Pos, Object: expr, Field: parts[0]}
+					expr = &ast.FieldExpr{TokenPos: fieldTok.Pos, Object: expr, Field: parts[1]}
+					continue
+				}
+				p.errorf(fieldTok.Pos, "expected field name after '.', got %s", fieldTok.Type)
+				continue
+			}
 			var field string
 			if fieldTok.Type == token.Ident || fieldTok.Type == token.IntLit {
 				field = p.advance().Literal
@@ -1047,10 +1080,58 @@ func (p *Parser) parsePrimary() ast.Node {
 
 	case token.LParen:
 		pos := tok.Pos
-		p.advance()
-		expr := p.parseExpr(0)
+		p.advance() // consume '('
+		if p.peek() == token.RParen {
+			p.errorf(pos, "empty tuple () is not allowed")
+			p.advance()
+			return &ast.TupleLitExpr{TokenPos: pos}
+		}
+		// Named tuple literal: (name=expr, ...)
+		if p.peek() == token.Ident && p.peekAt(1) == token.Assign {
+			tuple := &ast.TupleLitExpr{TokenPos: pos}
+			for {
+				nameTok := p.expect(token.Ident)
+				p.expect(token.Assign)
+				tuple.Names = append(tuple.Names, nameTok.Literal)
+				tuple.Elements = append(tuple.Elements, p.parseExpr(0))
+				if p.peek() != token.Comma {
+					if len(tuple.Elements) == 1 {
+						p.errorf(p.cur().Pos, "expected ',' in named tuple literal (use '==' for equality)")
+					}
+					break
+				}
+				p.advance() // consume ','
+				if p.peek() == token.RParen {
+					break
+				}
+				if p.peek() != token.Ident || p.peekAt(1) != token.Assign {
+					p.errorf(p.cur().Pos, "cannot mix named and positional tuple fields")
+					break
+				}
+			}
+			p.expect(token.RParen)
+			return tuple
+		}
+		first := p.parseExpr(0)
+		// Comma after first element makes this a tuple literal: (a, b), (a, b, c), or 1-tuple (a,)
+		if p.peek() == token.Comma {
+			tuple := &ast.TupleLitExpr{TokenPos: pos, Elements: []ast.Node{first}}
+			for p.peek() == token.Comma {
+				p.advance() // consume ','
+				if p.peek() == token.RParen {
+					break // allow trailing comma, including 1-tuple (a,)
+				}
+				if p.peek() == token.Ident && p.peekAt(1) == token.Assign {
+					p.errorf(p.cur().Pos, "cannot mix named and positional tuple fields")
+					break
+				}
+				tuple.Elements = append(tuple.Elements, p.parseExpr(0))
+			}
+			p.expect(token.RParen)
+			return tuple
+		}
 		p.expect(token.RParen)
-		return &ast.GroupedExpr{TokenPos: pos, Expr: expr}
+		return &ast.GroupedExpr{TokenPos: pos, Expr: first}
 
 	case token.LBracket:
 		return p.parseArrayLit()

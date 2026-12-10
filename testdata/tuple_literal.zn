@@ -1,0 +1,88 @@
+// Test parenthesized tuple literal syntax: (a, b), (a,), (x=1, y=2), etc.
+
+fn step_delta(dir: Str) -> (Int, Int) {
+    return match dir {
+        "N" => (0, 1),
+        "E" => (1, 0),
+        "S" => (0, -1),
+        _   => (-1, 0),
+    };
+}
+
+fn make_named(a: Int, b: Int) -> (x: Int, y: Int) {
+    return (x=a, y=b);
+}
+
+fn main() {
+    // 1. Match expression returning tuple literals + destructuring
+    let (dx, dy) = match "E" {
+        "N" => (0, 1),
+        "E" => (1, 0),
+        "S" => (0, -1),
+        _   => (-1, 0),
+    };
+    Println("match_delta={dx},{dy}");
+
+    // 2. Grid walk using Set((Int, Int)) and (x, y) literals
+    var visited = Set((Int, Int));
+    var x = 0;
+    var y = 0;
+    visited.add((x, y));
+    for dir in ["N", "E", "S", "W"] {
+        let (mx, my) = step_delta(dir);
+        x += mx;
+        y += my;
+        if visited.exists((x, y)) {
+            Println("revisited={x},{y}");
+        }
+        visited.add((x, y));
+    }
+    Println("visited_len={Len(visited)}");
+
+    // 3. Hashmap with shorthand (Int, Int) key type, indexing, and literal
+    var grid = Hashmap((Int, Int), Str);
+    grid[(0, 0)] = "start";
+    grid[(1, 2)] = "goal";
+    Println("grid={grid[(0, 0)]}:{grid[(1, 2)]}");
+
+    let lit_map = {(0, 0): "#", (2, 3): "@"};
+    Println("lit_map={lit_map[(0, 0)]}:{lit_map[(2, 3)]}");
+
+    // 4. Array of tuple literals + for-in destructuring
+    let dirs: Array((Int, Int)) = [(0, 1), (1, 0), (0, -1), (-1, 0),];
+    var sum_x = 0;
+    var sum_y = 0;
+    for (ax, ay) in dirs {
+        sum_x += ax;
+        sum_y += ay;
+    }
+    Println("dirs_sum={sum_x},{sum_y}");
+
+    // 5. If-expression returning tuple literals
+    let chosen = if true { (10, 20) } else { (30, 40) };
+    Println("if_tuple={chosen.0},{chosen.1}");
+
+    // 6. Nested tuples, 1-tuple, and direct element access
+    let nested = ((1, 2), (3, 4));
+    Println("nested={nested.0.0},{nested.1.1}");
+
+    let single = (99,);
+    Println("single={single.0}");
+
+    let inline_val = (7, "ok").1;
+    Println("inline_access={inline_val}");
+
+    // 7. Named tuple literal and shorthand named tuple type
+    let pt: (x: Int, y: Int) = make_named(5, 8);
+    let pt2 = (x=11, y=22);
+    Println("named={pt.x},{pt.y}:{pt2.x},{pt2.y}");
+
+    // 8. Closure returning tuple literal
+    let squares = [1, 2, 3].map(fn(n) (n, n * n));
+    Println("closure={squares[2].0}:{squares[2].1}");
+
+    // 9. Grouped expressions still work as before
+    let calc = (2 + 3) * 4;
+    let sgn = (-9).sign();
+    Println("grouped={calc}:{sgn}");
+}
