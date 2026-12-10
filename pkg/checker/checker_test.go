@@ -1330,3 +1330,41 @@ func TestLetImmutabilityChecker(t *testing.T) {
 		})
 	}
 }
+
+func TestSetAddReturnsBool(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"assign to Bool", `fn main() { var s = Set(Int); let added: Bool = s.add(1); let _ = added; }`},
+		{"if negated tuple add", `fn main() { var v = Set((0, 0)); if !v.add((0, 0)) { Println("dup"); } }`},
+		{"discard return value", `fn main() { var s = Set(Str); s.add("a"); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"wrong return type annotation", `fn main() { var s = Set(Int); let n: Int = s.add(1); }`, "type mismatch"},
+		{"immutable set in if condition", `fn main() { let s = Set(Int); if !s.add(1) { Println("dup"); } }`, "cannot call add() on immutable variable 's'"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}

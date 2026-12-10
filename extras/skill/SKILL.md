@@ -636,17 +636,23 @@ cells.delete((1, 2));
 ```zenth
 // Create an empty set
 var visited = Set(Str);
-visited.add("start");
-visited.add("middle");
+visited.add("start");        // returns true (newly added); return value can be ignored
+visited.add("middle");       // returns true
+let added = visited.add("start"); // false (already present)
 visited.contains("start");   // true (or: "start" in visited)
 visited.remove("middle");
 Println(Len(visited));       // 1
 Println(visited.length());   // 1
 let set_freq = visited.counts();  // Hashmap(Str, Int) with count 1 per item
 
+// Check-and-insert in a single lookup using Set.add() -> Bool
+var seen = Set((0, 0));
+if !seen.add((0, 0)) {
+    Println("already visited");
+}
+
 // Initialize a set with starting elements or from an array (type inferred, duplicates ignored)
 var nums = Set(1, 2, 3, 2);        // Set(Int) with 1, 2, 3
-var seen = Set((0, 0));            // Set((Int, Int)) seeded with (0, 0)
 var track = Set([(0, 0)]);         // Set((Int, Int)) from array literal
 let unique = Set(["a", "b", "a"]); // Set(Str) with "a", "b"
 

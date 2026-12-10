@@ -1,0 +1,58 @@
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+obj Tracker {
+    seen: Set(Int);
+
+    fn visit(id: Int) -> Bool {
+        return self.seen.add(id);
+    }
+}
+
+fn find_first_revisit(steps: Array((Int, Int))) -> (Int, Int) {
+    var visited = Set((0, 0));
+    var x = 0;
+    var y = 0;
+    for step in steps {
+        let (dx, dy) = step;
+        x += dx;
+        y += dy;
+        if !visited.add((x, y)) {
+            return (x, y);
+        }
+    }
+    return (-1, -1);
+}
+
+fn main() {
+    // Primitive Set.add() returns Bool: true when new, false when duplicate
+    var s = Set(Str);
+    let a1 = s.add("alpha");
+    let a2 = s.add("alpha");
+    s.remove("alpha");
+    let a3 = s.add("alpha");
+    Println("str_add={a1},{a2},{a3}");
+
+    // Ignoring return value still works
+    s.add("beta");
+    Println("str_len={Len(s)}");
+
+    // Check-and-insert on tuple Set
+    let (rx, ry) = find_first_revisit([(1, 0), (0, 1), (-1, 0), (0, -1), (1, 0)]);
+    Println("revisit={rx},{ry}");
+
+    // Value obj Set.add()
+    var coords = Set(Coord);
+    let c1 = coords.add(Coord(x=2, y=3));
+    let c2 = coords.add(Coord(x=2, y=3));
+    let c3 = coords.add(Coord(x=4, y=5));
+    Println("obj_add={c1},{c2},{c3},{Len(coords)}");
+
+    // Inside obj method (ensures mutating self detection still works)
+    var t = Tracker(seen=Set(Int));
+    let t1 = t.visit(7);
+    let t2 = t.visit(7);
+    Println("tracker={t1},{t2}");
+}

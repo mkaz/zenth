@@ -1,0 +1,5 @@
+fn main() {
+    var s = Set(Int);
+    let n: Int = s.add(1);
+    Println(n);
+}

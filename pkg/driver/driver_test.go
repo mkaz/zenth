@@ -972,6 +972,16 @@ func TestBuildAndRun(t *testing.T) {
 				"aoc_last=3",
 			},
 		},
+		{
+			file: "set_add_bool.zn",
+			contains: []string{
+				"str_add=true,false,true",
+				"str_len=2",
+				"revisit=0,0",
+				"obj_add=true,false,true,2",
+				"tracker=true,false",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1538,6 +1548,10 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/tuple_paren_single_assign.zn",
 			errMsg: "expected ',' in named tuple literal",
+		},
+		{
+			file:   "errors/set_add_wrong_return_type.zn",
+			errMsg: "type mismatch",
 		},
 	}
 

@@ -2682,7 +2682,7 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SetMethod = "add"
 				annotateTupleStruct()
-				return TypeVoid
+				return TypeBool
 			case "contains":
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "contains() takes exactly 1 argument, got %d", len(e.Args))

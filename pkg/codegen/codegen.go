@@ -69,6 +69,7 @@ type Generator struct {
 	needsHashmapContains          bool
 	needsHashmapSortedKeys        bool
 	needsHashmapSortedKeysOrdered bool
+	needsSetAdd                   bool
 	needsSetContains              bool
 	needsStrCounts                bool
 	needsSliceCounts              bool
@@ -1063,6 +1064,14 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("\t\treturn fmt.Sprint(keys[i]) < fmt.Sprint(keys[j])")
 		g.writeln("\t})")
 		g.writeln("\treturn keys")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsSetAdd {
+		g.writeln("func zenth_set_add[T comparable](s map[T]struct{}, elem T) bool {")
+		g.writeln("\tprev := len(s)")
+		g.writeln("\ts[elem] = struct{}{}")
+		g.writeln("\treturn len(s) > prev")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -3579,16 +3588,18 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 			}
 			switch c.SetMethod {
 			case "add":
+				g.needsSetAdd = true
+				g.write("zenth_set_add(")
 				g.genExpr(field.Object)
-				g.write("[")
+				g.write(", ")
 				if c.SetTupleStruct != "" {
-					g.writef("zenth_to_%s(", c.SetTupleStruct)
+					g.write(fmt.Sprintf("zenth_to_%s(", c.SetTupleStruct))
 					g.genExpr(c.Args[0])
 					g.write(")")
 				} else {
 					g.genExpr(c.Args[0])
 				}
-				g.write("] = struct{}{}")
+				g.write(")")
 				return
 			case "contains":
 				g.needsSetContains = true

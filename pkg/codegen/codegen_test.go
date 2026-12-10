@@ -947,3 +947,20 @@ func TestIntTrimWhitespaceCodegen(t *testing.T) {
 		assertContains(t, out, `strconv.Atoi(strings.TrimSpace(v))`)
 	})
 }
+
+func TestSetAddBoolCodegen(t *testing.T) {
+	src := `
+		fn main() {
+			var visited = Set((0, 0));
+			if !visited.add((1, 2)) {
+				Println("dup");
+			}
+			var nums = Set(Int);
+			nums.add(5);
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, "func zenth_set_add[T comparable](s map[T]struct{}, elem T) bool")
+	assertContains(t, out, "!zenth_set_add(visited, zenth_to_ZenthTuple_int_int([]interface{}{1, 2}))")
+	assertContains(t, out, "zenth_set_add(nums, 5)")
+}
