@@ -881,3 +881,35 @@ func TestHashmapAliasTupleKeyAndLiteralsCodegen(t *testing.T) {
 	assertContains(t, out, `map[ZenthTuple_int_int]string{zenth_to_ZenthTuple_int_int([]interface{}{0, 0}): "#"}`)
 	assertNotContains(t, out, "map[[]interface{}]")
 }
+
+func TestInOperatorAndContainsCodegen(t *testing.T) {
+	src := `
+		fn main() {
+			let s = "hello";
+			let r = Range(0, 10);
+			let a = [1, 2, 3];
+			let t = [(0, 1), (1, 0)];
+			var m = Hashmap(Str, Int);
+			var set = Set((Int, Int));
+			let _ = "he" in s;
+			let _ = "xy" not in s;
+			let _ = 5 in r;
+			let _ = 2 in a;
+			let _ = (0, 1) in t;
+			let _ = "k" in m;
+			let _ = (1, 2) not in set;
+			let _ = a.contains(2);
+			let _ = t.contains((0, 1));
+			let _ = m.contains("k");
+			let _ = set.contains((1, 2));
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, `strings.Contains(s, "he")`)
+	assertContains(t, out, `!strings.Contains(s, "xy")`)
+	assertContains(t, out, `(r).Contains(5)`)
+	assertContains(t, out, `zenth_contains(a, 2)`)
+	assertContains(t, out, `zenth_contains_deep(t, []interface{}{0, 1})`)
+	assertContains(t, out, `zenth_hashmap_contains(m, "k")`)
+	assertContains(t, out, `!zenth_set_contains(set, zenth_to_ZenthTuple_int_int([]interface{}{1, 2}))`)
+}

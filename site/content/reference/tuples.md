@@ -203,19 +203,21 @@ Println(grid[(0, 0)]);  // "origin"
 
 var visited = Set((Int, Int));
 visited.add((3, 4));
-Println(visited.exists((3, 4)));  // true
+Println((3, 4) in visited);          // true
+Println(visited.contains((3, 4)));   // true
 ```
 
 See the [Hashmaps](hashmaps.md) and [Sets](sets.md) docs for more details.
 
 ## Arrays of Tuples
 
-Tuples nest naturally inside arrays:
+Tuples nest naturally inside arrays and support `in` / `not in` and `.contains()`:
 
 ```zenth
 var pairs: Array((Str, Str)) = [];
 pairs.add(("left", "right"));
 Println(pairs[0].0 + ":" + pairs[0].1);
+Println(("left", "right") in pairs);  // true
 ```
 
 With named tuples:

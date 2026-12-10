@@ -9,6 +9,7 @@ endif
 " Keywords
 syn keyword zenthKeyword      fn let var const return if else for in match range
 syn keyword zenthKeyword      obj enum interface import as break continue type
+syn match   zenthKeyword      /\<not\>\ze\s\+\<in\>/
 
 " Constants
 syn keyword zenthConstant     true false nil INT_MAX INT_MIN

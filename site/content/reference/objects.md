@@ -150,7 +150,7 @@ Objects whose fields are all comparable (`Int`, `Float`, `Bool`, `Str`, `Byte`, 
 
 - `==` and `!=` compare field values
 - `AssertEq(a, b)` compares field values
-- `Array(T).exists(val)` compares by value
+- `Array(T).contains(val)` and `val in arr` compare by value
 - `Set(T)` deduplicates and looks up elements by value
 - `Hashmap(T, V)` looks up keys by value, and `.keys()` / `.sorted_keys()` return `Array(T)`
 
@@ -168,13 +168,15 @@ fn main() {
     AssertEq(a, b);                    // passes
 
     let path = [Coord(x=0, y=0), Coord(x=1, y=2)];
-    Println(path.exists(Coord(x=1, y=2)));  // true
+    Println(Coord(x=1, y=2) in path);            // true
+    Println(path.contains(Coord(x=1, y=2)));     // true
 
     var visited = Set(Coord);
     visited.add(Coord(x=1, y=2));
-    visited.add(Coord(x=1, y=2));      // duplicate ignored
-    Println(Len(visited));             // 1
-    Println(visited.exists(Coord(x=1, y=2)));  // true
+    visited.add(Coord(x=1, y=2));                // duplicate ignored
+    Println(Len(visited));                       // 1
+    Println(Coord(x=1, y=2) in visited);         // true
+    Println(visited.contains(Coord(x=1, y=2)));  // true
 
     var grid = Hashmap(Coord, Str);
     grid[Coord(x=1, y=2)] = "#";
@@ -182,7 +184,7 @@ fn main() {
 }
 ```
 
-Objects containing non-comparable fields (such as `Array`, `Hashmap`, or `Set`) are still value structs, but cannot be compared with `==`/`!=`, passed to `AssertEq`/`Array.exists`, or used as `Set` elements or `Hashmap` keys (the compiler catches this at compile time).
+Objects containing non-comparable fields (such as `Array`, `Hashmap`, or `Set`) are still value structs, but cannot be compared with `==`/`!=`, passed to `AssertEq`/`Array.contains`/`in`, or used as `Set` elements or `Hashmap` keys (the compiler catches this at compile time).
 
 ### Mutating vs. Read-Only Methods
 

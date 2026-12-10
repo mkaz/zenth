@@ -1,6 +1,6 @@
 fn main() {
     let nums = [1, 2, 3];
-    if 2 in nums {
-        Println("found");
+    if "a" in nums {
+        Println("nope");
     }
 }

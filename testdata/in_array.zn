@@ -1,27 +1,27 @@
-// Test .exists() method for array containment
+// Test .contains() method for array containment
 fn main() {
     let nums = [10, 20, 30];
-    if nums.exists(20) {
+    if nums.contains(20) {
         Println("found 20");
     }
-    if nums.exists(99) {
+    if nums.contains(99) {
         Println("found 99");
     } else {
         Println("no 99");
     }
 
     let names = ["alice", "bob", "carol"];
-    if names.exists("bob") {
+    if names.contains("bob") {
         Println("found bob");
     }
-    if names.exists("dave") {
+    if names.contains("dave") {
         Println("found dave");
     } else {
         Println("no dave");
     }
 
     let flags = [true, false];
-    if flags.exists(true) {
+    if flags.contains(true) {
         Println("found true");
     }
 }

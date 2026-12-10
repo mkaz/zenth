@@ -11,5 +11,5 @@ fn main() {
     Println("base=" + client.base_url);
     Println("hdr=" + client.headers["X-App"]);
     client.remove_header("X-App");
-    Println("after_remove=" + Str(client.headers.exists("X-App")));
+    Println("after_remove=" + Str(client.headers.contains("X-App")));
 }

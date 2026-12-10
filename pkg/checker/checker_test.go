@@ -353,7 +353,7 @@ func TestSetFromArrayCheck(t *testing.T) {
 		fn main() {
 			let words = ["a", "b", "a"];
 			let uniq = Set(words);
-			Assert(uniq.exists("a"));
+			Assert(uniq.contains("a"));
 		}
 	`
 	if err := check(src); err != nil {
@@ -1129,7 +1129,7 @@ func TestObjValueSemanticsChecker(t *testing.T) {
 	}{
 		{"comparable obj eq", `obj Pt { x: Int; y: Int; } fn main() { let a = Pt(x=1, y=2); let b = Pt(x=1, y=2); let _ = a == b; let _ = a != b; }`},
 		{"nested comparable obj eq", `obj Pt { x: Int; y: Int; } obj Line { a: Pt; b: Pt; } fn main() { let l = Line(a=Pt(x=0, y=0), b=Pt(x=1, y=1)); let _ = l == l; }`},
-		{"obj set and array exists", `obj Pt { x: Int; y: Int; } fn main() { var s = Set(Pt); s.add(Pt(x=1, y=2)); let _ = s.exists(Pt(x=1, y=2)); let arr = [Pt(x=1, y=2)]; let _ = arr.exists(Pt(x=1, y=2)); }`},
+		{"obj set and array contains", `obj Pt { x: Int; y: Int; } fn main() { var s = Set(Pt); s.add(Pt(x=1, y=2)); let _ = s.contains(Pt(x=1, y=2)); let arr = [Pt(x=1, y=2)]; let _ = arr.contains(Pt(x=1, y=2)); }`},
 		{"indirect recursive obj via Array", `obj Node { val: Int; children: Array(Node); } fn main() { let n = Node(val=1, children=[]); Println(Str(n.val)); }`},
 		{"forward referenced obj field", `obj Outer { inner: Inner; } obj Inner { x: Int; } fn main() { let o = Outer(inner=Inner(x=5)); Println(Str(o.inner.x)); }`},
 		{"obj AssertEq", `obj Pt { x: Int; y: Int; } fn main() { AssertEq(Pt(x=1, y=2), Pt(x=1, y=2)); }`},
@@ -1155,10 +1155,65 @@ func TestObjValueSemanticsChecker(t *testing.T) {
 		{"direct recursive obj", `obj Node { val: Int; next: Node; } fn main() {}`, "invalid recursive obj type 'Node'"},
 		{"mutually recursive obj", `obj A { b: B; } obj B { a: A; } fn main() {}`, "invalid recursive obj type"},
 		{"non-comparable obj eq", `obj Bag { items: Array(Int); } fn main() { let a = Bag(items=[1]); let b = Bag(items=[1]); let _ = a == b; }`, "non-comparable fields"},
-		{"non-comparable obj exists", `obj Bag { items: Array(Int); } fn main() { let arr = [Bag(items=[1])]; let _ = arr.exists(Bag(items=[1])); }`, "non-comparable fields"},
+		{"non-comparable obj contains", `obj Bag { items: Array(Int); } fn main() { let arr = [Bag(items=[1])]; let _ = arr.contains(Bag(items=[1])); }`, "non-comparable fields"},
+		{"non-comparable obj in", `obj Bag { items: Array(Int); } fn main() { let arr = [Bag(items=[1])]; let _ = Bag(items=[1]) in arr; }`, "non-comparable fields"},
 		{"non-comparable obj AssertEq", `obj Bag { items: Array(Int); } fn main() { AssertEq(Bag(items=[1]), Bag(items=[1])); }`, "non-comparable fields"},
 		{"non-comparable obj Hashmap key", `obj Bag { items: Array(Int); } fn main() { var m = Hashmap(Bag, Int); }`, "invalid hashmap key type"},
 		{"non-comparable obj Set elem", `obj Bag { items: Array(Int); } fn main() { var s = Set(Bag); }`, "set element type must be comparable"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestInOperatorAndContainsChecker(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"str in", `fn main() { let _ = "a" in "abc"; let _ = "z" not in "abc"; let _ = "abc".contains("a"); }`},
+		{"range in", `fn main() { let r = Range(0, 10); let _ = 5 in r; let _ = 10 not in r; let _ = r.contains(5); }`},
+		{"array in", `fn main() { let a = [1, 2, 3]; let _ = 2 in a; let _ = 4 not in a; let _ = a.contains(2); }`},
+		{"array tuple in", `fn main() { let a = [(0, 1), (1, 0)]; let _ = (0, 1) in a; let _ = (2, 2) not in a; let _ = a.contains((0, 1)); }`},
+		{"hashmap in", `fn main() { var m = Hashmap(Str, Int); m["a"] = 1; let _ = "a" in m; let _ = "b" not in m; let _ = m.contains("a"); }`},
+		{"hashmap tuple in", `fn main() { var m = Hashmap((Int, Int), Str); m[(1, 2)] = "x"; let _ = (1, 2) in m; let _ = (0, 0) not in m; let _ = m.contains((1, 2)); }`},
+		{"set in", `fn main() { var s = Set(Int); s.add(1); let _ = 1 in s; let _ = 2 not in s; let _ = s.contains(1); }`},
+		{"set tuple in", `fn main() { var s = Set((Int, Int)); s.add((1, 2)); let _ = (1, 2) in s; let _ = (3, 4) not in s; let _ = s.contains((1, 2)); }`},
+		{"file exists still works", `fn main() { let f = File("test.txt"); let _ = f.exists(); }`},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"array exists removed", `fn main() { let a = [1, 2]; let _ = a.exists(1); }`, "has no method 'exists'"},
+		{"hashmap exists removed", `fn main() { var m = Hashmap(Str, Int); let _ = m.exists("a"); }`, "has no method 'exists'"},
+		{"set exists removed", `fn main() { var s = Set(Int); let _ = s.exists(1); }`, "has no method 'exists'"},
+		{"in on Int", `fn main() { let _ = 1 in 42; }`, "cannot use 'in' operator on Int"},
+		{"in on Bool", `fn main() { let _ = true in false; }`, "cannot use 'in' operator on Bool"},
+		{"in Str mismatch", `fn main() { let _ = 1 in "abc"; }`, "'in' on Str requires Str left operand"},
+		{"in Range mismatch", `fn main() { let _ = "a" in Range(0, 5); }`, "'in' on Range requires Int left operand"},
+		{"in Array mismatch", `fn main() { let _ = "a" in [1, 2]; }`, "does not match array element type"},
+		{"in Hashmap mismatch", `fn main() { var m = Hashmap(Str, Int); let _ = 1 in m; }`, "does not match hashmap key type"},
+		{"in Set mismatch", `fn main() { var s = Set(Str); let _ = 1 in s; }`, "does not match set element type"},
+		{"in non-comparable nested array", `fn main() { let a = [[1, 2]]; let _ = [1, 2] in a; }`, "element type is not comparable"},
+		{"contains non-comparable nested array", `fn main() { let a = [[1, 2]]; let _ = a.contains([1, 2]); }`, "element type is not comparable"},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {

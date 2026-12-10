@@ -91,19 +91,19 @@ fn main() {
     AssertEq(p1, p2);
     AssertEq(s1, s2);
 
-    // 6. Array.exists uses value equality
-    Println("arr_exists_true={track.exists(Coord(x=0, y=0))}");
-    Println("arr_exists_second={track.exists(Coord(x=5, y=7))}");
-    Println("arr_exists_false={track.exists(Coord(x=9, y=9))}");
+    // 6. Array.contains uses value equality
+    Println("arr_exists_true={track.contains(Coord(x=0, y=0))}");
+    Println("arr_exists_second={track.contains(Coord(x=5, y=7))}");
+    Println("arr_exists_false={track.contains(Coord(x=9, y=9))}");
 
     // 7. Set(Obj) uses value equality
     var visited = Set(Coord);
     visited.add(Coord(x=1, y=2));
     visited.add(Coord(x=1, y=2));
     visited.add(Coord(x=3, y=4));
-    Println("set_len={Len(visited)} set_has={visited.exists(Coord(x=1, y=2))}");
+    Println("set_len={Len(visited)} set_has={visited.contains(Coord(x=1, y=2))}");
     visited.remove(Coord(x=1, y=2));
-    Println("set_after_remove={Len(visited)} has={visited.exists(Coord(x=1, y=2))}");
+    Println("set_after_remove={Len(visited)} has={visited.contains(Coord(x=1, y=2))}");
 
     let dedup = Set([Coord(x=1, y=1), Coord(x=1, y=1), Coord(x=2, y=2)]);
     Println("set_from_arr={Len(dedup)}");

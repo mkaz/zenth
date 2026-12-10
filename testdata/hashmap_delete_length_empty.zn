@@ -18,7 +18,7 @@ fn main() {
 
     // Delete an existing key
     scores.delete("Bob");
-    Println("after_del_bob_exists=" + Str(scores.exists("Bob")));
+    Println("after_del_bob_exists=" + Str(scores.contains("Bob")));
     Println("after_del_bob_len=" + Str(scores.length()));
 
     // Delete a missing key (no-op)
@@ -38,7 +38,7 @@ fn main() {
     grid[Tuple(0, 0)] = "origin";
     grid[Tuple(1, 2)] = "target";
     grid.delete(Tuple(0, 0));
-    Println("tuple_has_origin=" + Str(grid.exists(Tuple(0, 0))));
+    Println("tuple_has_origin=" + Str(grid.contains(Tuple(0, 0))));
     Println("tuple_len=" + Str(grid.length()));
     grid.delete(Tuple(1, 2));
     Println("tuple_empty=" + Str(grid.is_empty()));
@@ -47,9 +47,9 @@ fn main() {
     var pts = Hashmap(Point, Str);
     pts[Point(x=1, y=2)] = "A";
     pts[Point(x=3, y=4)] = "B";
-    Println("obj_before=" + Str(pts.exists(Point(x=1, y=2))));
+    Println("obj_before=" + Str(pts.contains(Point(x=1, y=2))));
     pts.delete(Point(x=1, y=2));
-    Println("obj_after=" + Str(pts.exists(Point(x=1, y=2))));
+    Println("obj_after=" + Str(pts.contains(Point(x=1, y=2))));
     Println("obj_len=" + Str(pts.length()));
     pts.delete(Point(x=3, y=4));
     Println("obj_empty=" + Str(pts.is_empty()));

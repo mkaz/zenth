@@ -133,19 +133,24 @@ for k in m {
 }
 ```
 
-### exists()
+### contains() and `in`
 
-Use `.exists(key)` to check whether a key is present in the hashmap:
+Use `key in map` / `key not in map` or `.contains(key)` to check whether a key is present in the hashmap:
 
 ```zenth
-var scores = Hashmap(Str,Int);
+var scores = Hashmap(Str, Int);
 scores["Alice"] = 95;
 
-if scores.exists("Alice") {
+if "Alice" in scores {
     Println("found Alice");
 }
-if !scores.exists("Bob") {
+if "Bob" not in scores {
     Println("Bob not found");
+}
+
+// Equivalent method form
+if scores.contains("Alice") {
+    Println("Alice exists");
 }
 ```
 
@@ -159,8 +164,8 @@ scores["Alice"] = 95;
 scores["Bob"] = 80;
 
 scores.delete("Bob");
-Println(scores.exists("Bob"));  // false
-Println(scores.length());       // 1
+Println(scores.contains("Bob"));  // false
+Println(scores.length());         // 1
 
 // Deleting a missing key does nothing
 scores.delete("Charlie");
@@ -325,9 +330,12 @@ grid[Tuple(1, 2)] = "point";
 Println(grid[Tuple(0, 0)]);  // "origin"
 Println(grid[Tuple(1, 2)]);  // "point"
 
-// Check existence
-if grid.exists(Tuple(0, 0)) {
+// Check membership
+if (0, 0) in grid {
     Println("found origin");
+}
+if grid.contains((0, 0)) {
+    Println("also found origin");
 }
 
 // Iterate

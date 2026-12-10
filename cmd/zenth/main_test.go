@@ -56,8 +56,8 @@ func TestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.Contains(stdout, "0.8.27") {
-		t.Errorf("expected version output to contain '0.8.27', got: %q", stdout)
+	if !strings.Contains(stdout, "0.9.0") {
+		t.Errorf("expected version output to contain '0.9.0', got: %q", stdout)
 	}
 }
 

@@ -410,8 +410,11 @@ let val = numbers.get(0, 0);     // returns numbers[0] or 0 if out of bounds
 let x = numbers.get(99, -1);    // returns -1 (index out of bounds)
 let last = numbers.last();       // final element (zero value if empty)
 
-// Containment
-if numbers.exists(3) {
+// Containment (use `in` / `not in` or `.contains()`)
+if 3 in numbers && 99 not in numbers {
+    Println("found");
+}
+if numbers.contains(3) {
     Println("found");
 }
 
@@ -596,8 +599,11 @@ let keys = scores.keys();                    // Array(Str)
 let vals = scores.values();                  // Array(Int)
 let top = scores.sorted_keys();              // Array(Str) sorted by value DESC (default)
 let low = scores.sorted_keys(order="ASC");   // Array(Str) sorted by value ASC (accepts "asc"/"ASC"/"desc"/"DESC", positional or order=)
-if scores.exists("Alice") {                  // check key existence
+if "Alice" in scores {                       // check key membership (or scores.contains("Alice"))
     Println("found");
+}
+if "Bob" not in scores {
+    Println("missing");
 }
 scores.delete("Bob");                        // remove key (no-op if missing)
 let n = scores.length();                     // number of entries (Int)
@@ -613,7 +619,7 @@ obj Point {
 var grid = Hashmap(Point,Str);
 grid[Point(x=1, y=2)] = "#";
 Println(grid[Point(x=1, y=2)]);       // "#" (same-value lookup works)
-Println(grid.exists(Point(x=1, y=2))); // true
+Println(Point(x=1, y=2) in grid);        // true (or grid.contains(Point(x=1, y=2)))
 grid.delete(Point(x=1, y=2));
 
 // Tuple keys (composite keys for multi-dimensional lookups)
@@ -621,7 +627,7 @@ var cells = Hashmap((Int, Int), Str);  // or Hashmap(Tuple(Int, Int), Str)
 cells[(0, 0)] = "origin";
 cells[(1, 2)] = "point";
 Println(cells[(0, 0)]);        // "origin"
-Println(cells.exists((1, 2))); // true
+Println((1, 2) in cells);          // true (or cells.contains((1, 2)))
 cells.delete((1, 2));
 ```
 
@@ -632,7 +638,7 @@ cells.delete((1, 2));
 var visited = Set(Str);
 visited.add("start");
 visited.add("middle");
-visited.exists("start");   // true
+visited.contains("start");   // true (or: "start" in visited)
 visited.remove("middle");
 Println(Len(visited));       // 1
 Println(visited.length());   // 1
@@ -655,7 +661,7 @@ var dots = Set((Int, Int));    // or Set(Tuple(Int, Int))
 dots.add((6, 10));
 dots.add((0, 14));
 dots.add((6, 10));  // duplicate, ignored
-if dots.exists((6, 10)) {
+if (6, 10) in dots {         // or dots.contains((6, 10))
     Println("found");
 }
 dots.remove((0, 14));
@@ -717,7 +723,7 @@ let c = Account(interest=5.0, balance=1000);  // any order
 - Fields are accessed with dot notation: `r.width`
 - Constructors use named arguments: `Point(x=1, y=2)`
 - **Value semantics**: `obj` types compile to Go value structs — assignment, `Array.add()`, and function parameters copy by value (no accidental pointer aliasing)
-- **Value equality**: Comparable `obj` types compare by field values across `==`, `!=`, `AssertEq`, `Array.exists()`, `Set(Obj)`, and `Hashmap(Obj, V)`
+- **Value equality**: Comparable `obj` types compare by field values across `==`, `!=`, `AssertEq`, `in`, `Array.contains()`, `Set(Obj)`, and `Hashmap(Obj, V)`
 - **Mutating vs. read-only methods**: Methods that mutate `self` mutate variables, array elements, and hashmap entries in place; read-only methods also work on temporary expressions like `Point(x=1, y=2).area()`
 - Objects cannot be `nil` and cannot directly contain themselves as a field (use `Array(Node)` or `Hashmap(Str, Node)` for recursive structures); objects with `Array`/`Hashmap`/`Set` fields are not comparable
 
@@ -1273,6 +1279,18 @@ let flags = 0b1100;
 let mask  = 0b1010;
 Println(Str(flags & mask));  // 8  (0b1000)
 Println(Str(flags | mask));  // 14 (0b1110)
+```
+
+### Membership Operators (`in` / `not in`)
+
+`x in collection` and `x not in collection` (or `!(x in collection)`) work uniformly across `Str`, `Range`, `Array`, `Hashmap`, and `Set` — matching `.contains()` on all five types (note: `File.exists()` remains `.exists()` for disk existence):
+
+```zenth
+"world" in "hello world"     // true (Str substring)
+5 in Range(0, 10)            // true (Range O(1) bounds check)
+20 in [10, 20, 30]           // true (Array element check, including objects and tuples)
+"Alice" in scores            // true (Hashmap key check)
+(x, y) not in visited        // true (Set membership check)
 ```
 
 ## Important Notes

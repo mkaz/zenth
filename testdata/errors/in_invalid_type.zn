@@ -1,0 +1,6 @@
+fn main() {
+    let x = 42;
+    if 1 in x {
+        Println("nope");
+    }
+}

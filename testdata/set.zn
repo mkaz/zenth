@@ -8,11 +8,11 @@ fn main() {
     visited.add("end");
     Println(Len(visited));
 
-    // exists() check
-    if visited.exists("start") {
+    // contains() check
+    if visited.contains("start") {
         Println("found start");
     }
-    if !visited.exists("unknown") {
+    if !visited.contains("unknown") {
         Println("unknown not found");
     }
 
@@ -52,7 +52,7 @@ fn main() {
     let letters = ["a", "b", "a"];
     let unique = Set(letters);
     Println("letters=" + Str(Len(unique)));
-    if unique.exists("a") {
+    if unique.contains("a") {
         Println("has a");
     }
 

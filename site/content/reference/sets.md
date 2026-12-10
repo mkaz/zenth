@@ -25,7 +25,7 @@ Println(Len(unique));  // 2
 
 ## Core Operations
 
-Use `.add(value)` to insert an item, `.exists(value)` to test membership, and `.remove(value)` to delete an item:
+Use `.add(value)` to insert an item, `value in set` / `value not in set` (or `.contains(value)`) to test membership, and `.remove(value)` to delete an item:
 
 ```zenth
 var nums = Set(Int);
@@ -33,9 +33,11 @@ nums.add(1);
 nums.add(2);
 nums.add(2);  // duplicate, ignored
 
-Println(nums.exists(1));  // true
+Println(1 in nums);          // true
+Println(9 not in nums);      // true
+Println(nums.contains(1));   // true
 nums.remove(1);
-Println(Len(nums));       // 1
+Println(Len(nums));          // 1
 ```
 
 Sets also expose `.length()` when you prefer method syntax, and `.counts()` to convert a set into a `Hashmap(T, Int)` with count `1` for each element:
@@ -74,14 +76,15 @@ obj Coord {
 var visited = Set(Coord);
 visited.add(Coord(x=6, y=10));
 visited.add(Coord(x=6, y=10));  // duplicate, ignored
-Println(visited.exists(Coord(x=6, y=10)));  // true
+Println(Coord(x=6, y=10) in visited);         // true
+Println(visited.contains(Coord(x=6, y=10)));  // true
 
-var dots = Set(Tuple(Int, Int));
-dots.add(Tuple(6, 10));
-dots.add(Tuple(0, 14));
-dots.add(Tuple(6, 10));  // duplicate, ignored
+var dots = Set((Int, Int));
+dots.add((6, 10));
+dots.add((0, 14));
+dots.add((6, 10));  // duplicate, ignored
 
-if dots.exists(Tuple(6, 10)) {
+if (6, 10) in dots {
     Println("found");
 }
 ```

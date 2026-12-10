@@ -247,7 +247,7 @@ Sets are unordered collections of unique values. Create an empty set with `Set(T
 var visited = Set(Str);
 visited.add("start");
 visited.add("middle");
-visited.exists("start");  // true
+visited.contains("start");   // true (or: "start" in visited)
 visited.remove("middle");
 Println(Len(visited));       // 1
 ```
@@ -273,7 +273,7 @@ dots.add(Tuple(0, 14));
 dots.add(Tuple(6, 10));  // duplicate, ignored
 Println(Len(dots));       // 2
 
-if dots.exists(Tuple(6, 10)) {
+if (6, 10) in dots {
     Println("found");
 }
 
@@ -311,7 +311,7 @@ obj Point {
 let p = Point(x=1.0, y=2.0);
 ```
 
-Objects are copied by value and compare by field values across `==`, `Array.exists()`, `Set`, and `Hashmap`. See [Objects]({{< relref "objects" >}}) for value semantics, methods, and `self`.
+Objects are copied by value and compare by field values across `==`, `in`, `Array.contains()`, `Set`, and `Hashmap`. See [Objects]({{< relref "objects" >}}) for value semantics, methods, and `self`.
 
 ### Function Types
 
@@ -433,6 +433,50 @@ This is equivalent to `"ff".to_int(16)` but reads more naturally as a conversion
 | `>`  | Greater than |
 | `<=` | Less than or equal |
 | `>=` | Greater than or equal |
+
+### Membership (`in` / `not in`)
+
+| Operator | Description |
+|----------|-------------|
+| `x in col` | `true` if `x` is contained in `col` |
+| `x not in col` | `true` if `x` is not contained in `col` (equivalent to `!(x in col)`) |
+
+The `in` and `not in` operators work uniformly across `Str`, `Range`, `Array`, `Hashmap`, and `Set` — the same five types that provide `.contains()`:
+
+```zenth
+// Str: substring check
+if "world" in "hello world" {
+    Println("substring found");
+}
+
+// Range / Rangei: O(1) bounds check
+let bounds = Rangei(0, 100);
+if x in bounds && y not in Range(0, 10) {
+    Println("in bounds");
+}
+
+// Array: element check (value equality, including objects and tuples)
+let nums = [10, 20, 30];
+if 20 in nums && 99 not in nums {
+    Println("found 20");
+}
+
+// Hashmap: key membership check
+var scores = Hashmap(Str, Int);
+scores["Alice"] = 95;
+if "Alice" in scores && "Bob" not in scores {
+    Println("Alice is scored");
+}
+
+// Set: element membership check
+var visited = Set((Int, Int));
+visited.add((0, 0));
+if (0, 0) in visited {
+    Println("already visited");
+}
+```
+
+`in` and `not in` have the same precedence as comparison operators (`<`, `>`, `<=`, `>=`): higher than `==`, `!=`, `&&`, and `||`, and lower than arithmetic operators (`+`, `-`, `*`, `/`), so `a + b in nums && c not in visited` parses naturally without extra parentheses.
 
 ### Logical
 

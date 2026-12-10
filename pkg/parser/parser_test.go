@@ -971,3 +971,60 @@ func TestParenTupleErrors(t *testing.T) {
 	parseExpectError(t, `fn main() { let t = (x=1, 2); }`)
 	parseExpectError(t, `fn main() { let t = (1, y=2); }`)
 }
+
+// ---------- 'in' and 'not in' Operators ----------
+
+func TestInOperatorParsing(t *testing.T) {
+	// Basic 'in'
+	prog := parse(t, `let ok = x in nums;`)
+	bin, ok := prog.Stmts[0].(*ast.LetStmt).Value.(*ast.BinaryExpr)
+	if !ok || bin.Op != token.In {
+		t.Fatalf("expected BinaryExpr(In), got %#v", prog.Stmts[0].(*ast.LetStmt).Value)
+	}
+
+	// 'not in' desugars to UnaryExpr(!, BinaryExpr(In))
+	progNot := parse(t, `let missing = x not in nums;`)
+	un, ok := progNot.Stmts[0].(*ast.LetStmt).Value.(*ast.UnaryExpr)
+	if !ok || un.Op != token.Not {
+		t.Fatalf("expected UnaryExpr(!), got %#v", progNot.Stmts[0].(*ast.LetStmt).Value)
+	}
+	inner, ok := un.Operand.(*ast.BinaryExpr)
+	if !ok || inner.Op != token.In {
+		t.Fatalf("expected inner BinaryExpr(In), got %#v", un.Operand)
+	}
+
+	// Precedence: a + b in nums && c not in s
+	progPrec := parse(t, `let res = a + b in nums && c not in s;`)
+	andExpr, ok := progPrec.Stmts[0].(*ast.LetStmt).Value.(*ast.BinaryExpr)
+	if !ok || andExpr.Op != token.And {
+		t.Fatalf("expected top-level And, got %#v", progPrec.Stmts[0].(*ast.LetStmt).Value)
+	}
+	lhsIn, ok := andExpr.Left.(*ast.BinaryExpr)
+	if !ok || lhsIn.Op != token.In {
+		t.Fatalf("expected lhs In, got %#v", andExpr.Left)
+	}
+	if plusExpr, ok := lhsIn.Left.(*ast.BinaryExpr); !ok || plusExpr.Op != token.Plus {
+		t.Fatalf("expected (a + b) as lhs of In, got %#v", lhsIn.Left)
+	}
+	if rhsNot, ok := andExpr.Right.(*ast.UnaryExpr); !ok || rhsNot.Op != token.Not {
+		t.Fatalf("expected rhs UnaryExpr(!), got %#v", andExpr.Right)
+	}
+
+	// 'for x in items' and 'for not in items' still parse as ForInStmt
+	progFor := parse(t, `fn main() { for not in items { Println(not); } }`)
+	fn := progFor.Stmts[0].(*ast.FnDecl)
+	forIn, ok := fn.Body.Stmts[0].(*ast.ForInStmt)
+	if !ok || forIn.Value != "not" {
+		t.Fatalf("expected ForInStmt with Value='not', got %#v", fn.Body.Stmts[0])
+	}
+
+	// Variable named 'not' used as left operand of 'in'
+	progVarNot := parse(t, `let r = not in nums;`)
+	varNotBin, ok := progVarNot.Stmts[0].(*ast.LetStmt).Value.(*ast.BinaryExpr)
+	if !ok || varNotBin.Op != token.In {
+		t.Fatalf("expected BinaryExpr(In) with ident 'not', got %#v", progVarNot.Stmts[0].(*ast.LetStmt).Value)
+	}
+	if id, ok := varNotBin.Left.(*ast.IdentExpr); !ok || id.Name != "not" {
+		t.Fatalf("expected IdentExpr('not'), got %#v", varNotBin.Left)
+	}
+}

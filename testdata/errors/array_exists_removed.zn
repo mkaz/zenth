@@ -1,0 +1,6 @@
+fn main() {
+    let nums = [1, 2, 3];
+    if nums.exists(2) {
+        Println("nope");
+    }
+}

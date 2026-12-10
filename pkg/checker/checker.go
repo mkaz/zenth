@@ -1440,7 +1440,60 @@ func (c *Checker) checkBinaryExpr(e *ast.BinaryExpr) ZType {
 		return TypeBool
 
 	case token.In:
-		c.errorf(e.Pos(), "'in' is not a binary operator; use .exists() for slices and .contains() for strings")
+		switch rt := right.(type) {
+		case *BuiltinType:
+			if rt.Equals(TypeStr) {
+				if !left.Equals(TypeStr) {
+					c.errorf(e.Left.Pos(), "'in' on Str requires Str left operand, got %s", left)
+				}
+				e.InKind = "str"
+				return TypeBool
+			}
+		case *RangeType:
+			if !IsInteger(left) {
+				c.errorf(e.Left.Pos(), "'in' on Range requires Int left operand, got %s", left)
+			}
+			e.InKind = "range"
+			return TypeBool
+		case *SliceType:
+			if !isComparableType(rt.Elem) {
+				if _, isObj := rt.Elem.(*ObjType); isObj {
+					c.errorf(e.Pos(), "'in' cannot be used on Array(%s) (obj contains non-comparable fields)", rt.Elem)
+				} else {
+					c.errorf(e.Pos(), "'in' cannot be used on Array(%s) (element type is not comparable)", rt.Elem)
+				}
+			}
+			if !rt.Elem.Equals(left) {
+				c.errorf(e.Left.Pos(), "'in' left operand type %s does not match array element type %s", left, rt.Elem)
+			}
+			if _, isTuple := rt.Elem.(*TupleType); isTuple {
+				e.InKind = "slice_deep"
+			} else {
+				e.InKind = "slice"
+			}
+			return TypeBool
+		case *HashmapType:
+			if !rt.Key.Equals(left) {
+				c.errorf(e.Left.Pos(), "'in' left operand type %s does not match hashmap key type %s", left, rt.Key)
+			}
+			e.InKind = "hashmap"
+			if tt, ok := rt.Key.(*TupleType); ok {
+				e.InTupleStruct = tupleStructName(tt)
+				e.InTupleFieldTypes = tupleFieldGoTypes(tt)
+			}
+			return TypeBool
+		case *SetType:
+			if !rt.Elem.Equals(left) {
+				c.errorf(e.Left.Pos(), "'in' left operand type %s does not match set element type %s", left, rt.Elem)
+			}
+			e.InKind = "set"
+			if tt, ok := rt.Elem.(*TupleType); ok {
+				e.InTupleStruct = tupleStructName(tt)
+				e.InTupleFieldTypes = tupleFieldGoTypes(tt)
+			}
+			return TypeBool
+		}
+		c.errorf(e.Pos(), "cannot use 'in' operator on %s (supported: Str, Range, Array, Hashmap, Set)", right)
 		return TypeBool
 
 	case token.And, token.Or:
@@ -1631,20 +1684,33 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SliceMethod = true
 				return sliceType.Elem
-			case "exists":
+			case "contains":
 				if len(e.Args) != 1 {
-					c.errorf(e.Pos(), "exists() takes exactly 1 argument, got %d", len(e.Args))
+					c.errorf(e.Pos(), "contains() takes exactly 1 argument, got %d", len(e.Args))
 				}
-				if _, isObj := sliceType.Elem.(*ObjType); isObj && !isComparableType(sliceType.Elem) {
-					c.errorf(e.Pos(), "exists() cannot be used on Array(%s) (obj contains non-comparable fields)", sliceType.Elem)
+				if !isComparableType(sliceType.Elem) {
+					if _, isObj := sliceType.Elem.(*ObjType); isObj {
+						c.errorf(e.Pos(), "contains() cannot be used on Array(%s) (obj contains non-comparable fields)", sliceType.Elem)
+					} else {
+						c.errorf(e.Pos(), "contains() cannot be used on Array(%s) (element type is not comparable)", sliceType.Elem)
+					}
 				}
 				if len(e.Args) == 1 {
 					argType := c.checkNode(e.Args[0])
 					if !sliceType.Elem.Equals(argType) {
-						c.errorf(e.Args[0].Pos(), "exists() argument type %s does not match slice element type %s", argType, sliceType.Elem)
+						c.errorf(e.Args[0].Pos(), "contains() argument type %s does not match slice element type %s", argType, sliceType.Elem)
 					}
 				}
+				if _, isTuple := sliceType.Elem.(*TupleType); isTuple {
+					e.SliceContainsDeep = true
+				}
 				e.SliceMethod = true
+				return TypeBool
+			case "exists":
+				for _, arg := range e.Args {
+					c.checkNode(arg)
+				}
+				c.errorf(e.Pos(), "type %s has no method 'exists' (use .contains() or 'in')", objType)
 				return TypeBool
 			case "get":
 				if len(e.Args) != 2 {
@@ -2478,17 +2544,23 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.HashmapMethod = "values"
 				return &SliceType{Elem: hmType.Value}
-			case "exists":
+			case "contains":
 				if len(e.Args) != 1 {
-					c.errorf(e.Pos(), "exists() takes exactly 1 argument, got %d", len(e.Args))
+					c.errorf(e.Pos(), "contains() takes exactly 1 argument, got %d", len(e.Args))
 				}
 				if len(e.Args) == 1 {
 					argType := c.checkNode(e.Args[0])
 					if !hmType.Key.Equals(argType) {
-						c.errorf(e.Args[0].Pos(), "exists() argument type %s does not match hashmap key type %s", argType, hmType.Key)
+						c.errorf(e.Args[0].Pos(), "contains() argument type %s does not match hashmap key type %s", argType, hmType.Key)
 					}
 				}
-				e.HashmapMethod = "exists"
+				e.HashmapMethod = "contains"
+				return TypeBool
+			case "exists":
+				for _, arg := range e.Args {
+					c.checkNode(arg)
+				}
+				c.errorf(e.Pos(), "type %s has no method 'exists' (use .contains() or 'in')", objType)
 				return TypeBool
 			case "delete":
 				if len(e.Args) != 1 {
@@ -2554,18 +2626,24 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				e.SetMethod = "add"
 				annotateTupleStruct()
 				return TypeVoid
-			case "exists":
+			case "contains":
 				if len(e.Args) != 1 {
-					c.errorf(e.Pos(), "exists() takes exactly 1 argument, got %d", len(e.Args))
+					c.errorf(e.Pos(), "contains() takes exactly 1 argument, got %d", len(e.Args))
 				}
 				if len(e.Args) == 1 {
 					argType := c.checkNode(e.Args[0])
 					if !setType.Elem.Equals(argType) {
-						c.errorf(e.Args[0].Pos(), "exists() argument type %s does not match set element type %s", argType, setType.Elem)
+						c.errorf(e.Args[0].Pos(), "contains() argument type %s does not match set element type %s", argType, setType.Elem)
 					}
 				}
-				e.SetMethod = "exists"
+				e.SetMethod = "contains"
 				annotateTupleStruct()
+				return TypeBool
+			case "exists":
+				for _, arg := range e.Args {
+					c.checkNode(arg)
+				}
+				c.errorf(e.Pos(), "type %s has no method 'exists' (use .contains() or 'in')", objType)
 				return TypeBool
 			case "remove":
 				if len(e.Args) != 1 {

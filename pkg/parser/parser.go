@@ -854,13 +854,39 @@ func (p *Parser) parseExprOrAssignStmt() ast.Node {
 
 // ---------- Expression Parsing (Pratt) ----------
 
+func (p *Parser) isNotIn() bool {
+	return p.peek() == token.Ident && p.cur().Literal == "not" && p.peekAt(1) == token.In
+}
+
 func (p *Parser) parseExpr(minPrec int) ast.Node {
 	left := p.parseUnary()
 
 	for {
-		prec := p.precedence(p.peek())
+		notIn := p.isNotIn()
+		var prec int
+		if notIn {
+			prec = p.precedence(token.In)
+		} else {
+			prec = p.precedence(p.peek())
+		}
 		if prec <= minPrec {
 			break
+		}
+		if notIn {
+			notTok := p.advance() // consume "not"
+			inTok := p.advance()  // consume "in"
+			right := p.parseExpr(prec)
+			left = &ast.UnaryExpr{
+				TokenPos: notTok.Pos,
+				Op:       token.Not,
+				Operand: &ast.BinaryExpr{
+					TokenPos: inTok.Pos,
+					Left:     left,
+					Op:       token.In,
+					Right:    right,
+				},
+			}
+			continue
 		}
 		op := p.advance()
 		right := p.parseExpr(prec)
@@ -883,7 +909,7 @@ func (p *Parser) precedence(t token.Type) int {
 		return 2
 	case token.Eq, token.Neq:
 		return 3
-	case token.Lt, token.Gt, token.Lte, token.Gte:
+	case token.Lt, token.Gt, token.Lte, token.Gte, token.In:
 		return 4
 	case token.Plus, token.Minus:
 		return 5

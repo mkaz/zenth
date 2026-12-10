@@ -383,13 +383,16 @@ func (i *IncDecStmt) nodeMarker()    {}
 
 // BinaryExpr represents: left op right
 type BinaryExpr struct {
-	TokenPos     token.Pos
-	Left         Node
-	Op           token.Type
-	Right        Node
-	PromoteLeft  string // Go type to cast left operand to (set by checker)
-	PromoteRight string // Go type to cast right operand to (set by checker)
-	SliceConcat  bool   // true when + means slice concatenation (set by checker)
+	TokenPos          token.Pos
+	Left              Node
+	Op                token.Type
+	Right             Node
+	PromoteLeft       string   // Go type to cast left operand to (set by checker)
+	PromoteRight      string   // Go type to cast right operand to (set by checker)
+	SliceConcat       bool     // true when + means slice concatenation (set by checker)
+	InKind            string   // set by checker for 'in': "str", "range", "slice", "slice_deep", "hashmap", "set"
+	InTupleStruct     string   // set by checker: tuple struct name for hashmap/set 'in' with tuple key/elem
+	InTupleFieldTypes []string // set by checker: Go types of tuple fields for hashmap/set 'in'
 }
 
 func (b *BinaryExpr) Pos() token.Pos { return b.TokenPos }
@@ -420,6 +423,7 @@ type CallExpr struct {
 	Callee                 Node
 	Args                   []Node
 	SliceMethod            bool     // set by checker for built-in slice methods
+	SliceContainsDeep      bool     // set by checker when slice .contains() needs reflect.DeepEqual (e.g. tuple elements)
 	SliceConvTarget        string   // set by checker for to_int/to_float/to_str ("int", "float64", "string")
 	SliceConvFunc          string   // set by checker when int()/Float()/str() is called on a slice
 	IntBaseCall            bool     // set by checker when int(str, base) is called with 2 args
@@ -431,12 +435,12 @@ type CallExpr struct {
 	HashmapDefaultVal      Node     // set by checker: default value expression for hashmap
 	HashmapTupleStruct     string   // set by checker: struct name for hashmap(tuple(...), V) operations
 	HashmapTupleFieldTypes []string // set by checker: Go types of tuple fields for hashmap(tuple) conversion
-	HashmapMethod          string   // set by checker: "keys", "values", "exists", "sorted_keys", "delete", "length", or "is_empty" for hashmap methods
+	HashmapMethod          string   // set by checker: "keys", "values", "contains", "sorted_keys", "delete", "length", or "is_empty" for hashmap methods
 	HashmapKeyOrdered      bool     // set by checker: true when hashmap key type is numeric or string (for tie-breaking)
 	SetCtor                bool     // set by checker for set(T) constructor
 	SetFromArray           bool     // set by checker for Set(arrayExpr) conversion
 	SetElemGoType          string   // concrete Go element type for set constructor
-	SetMethod              string   // set by checker: "add", "exists", "remove", "length", or "counts" for set methods
+	SetMethod              string   // set by checker: "add", "contains", "remove", "length", or "counts" for set methods
 	SetTupleStruct         string   // set by checker: struct name for set(tuple(...)) operations
 	SetTupleFieldTypes     []string // set by checker: Go types of tuple fields for set(tuple) conversion
 	ArrayCtor              bool     // set by checker for type alias to Array constructor (e.g. Ints())

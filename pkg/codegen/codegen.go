@@ -36,6 +36,7 @@ type Generator struct {
 	needsPush                     bool
 	loopCounter                   int
 	needsContains                 bool
+	needsContainsDeep             bool
 	needsFile                     bool
 	needsIntConv                  bool
 	needsF64Conv                  bool
@@ -65,10 +66,10 @@ type Generator struct {
 	needsMapget                   bool
 	needsHashmapKeys              bool
 	needsHashmapValues            bool
-	needsHashmapExists            bool
+	needsHashmapContains          bool
 	needsHashmapSortedKeys        bool
 	needsHashmapSortedKeysOrdered bool
-	needsSetExists                bool
+	needsSetContains              bool
 	needsStrCounts                bool
 	needsSliceCounts              bool
 	needsSetCounts                bool
@@ -258,6 +259,9 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	}
 	if g.needsStrLines {
 		g.imports["strings"] = ""
+	}
+	if g.needsContainsDeep {
+		g.imports["reflect"] = ""
 	}
 	if g.needsHttp {
 		g.imports["bytes"] = ""
@@ -480,6 +484,15 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("func zenth_contains[T comparable](s []T, elem T) bool {")
 		g.writeln("\tfor _, v := range s {")
 		g.writeln("\t\tif v == elem { return true }")
+		g.writeln("\t}")
+		g.writeln("\treturn false")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsContainsDeep {
+		g.writeln("func zenth_contains_deep[T any](s []T, elem T) bool {")
+		g.writeln("\tfor _, v := range s {")
+		g.writeln("\t\tif reflect.DeepEqual(v, elem) { return true }")
 		g.writeln("\t}")
 		g.writeln("\treturn false")
 		g.writeln("}")
@@ -1013,8 +1026,8 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("}")
 		g.writeln("")
 	}
-	if g.needsHashmapExists {
-		g.writeln("func zenth_hashmap_exists[K comparable, V any](m map[K]V, key K) bool {")
+	if g.needsHashmapContains {
+		g.writeln("func zenth_hashmap_contains[K comparable, V any](m map[K]V, key K) bool {")
 		g.writeln("\t_, ok := m[key]")
 		g.writeln("\treturn ok")
 		g.writeln("}")
@@ -1050,8 +1063,8 @@ func (g *Generator) Generate(prog *ast.Program) string {
 		g.writeln("}")
 		g.writeln("")
 	}
-	if g.needsSetExists {
-		g.writeln("func zenth_set_exists[T comparable](s map[T]struct{}, elem T) bool {")
+	if g.needsSetContains {
+		g.writeln("func zenth_set_contains[T comparable](s map[T]struct{}, elem T) bool {")
 		g.writeln("\t_, ok := s[elem]")
 		g.writeln("\treturn ok")
 		g.writeln("}")
@@ -2628,9 +2641,79 @@ func (g *Generator) genIncDecStmt(s *ast.IncDecStmt) {
 
 // ---------- Expression generation ----------
 
+func (g *Generator) genInExpr(n *ast.BinaryExpr) {
+	switch n.InKind {
+	case "str":
+		g.imports["strings"] = ""
+		g.write("strings.Contains(")
+		g.genExpr(n.Right)
+		g.write(", ")
+		g.genExpr(n.Left)
+		g.write(")")
+	case "range":
+		g.needsRangeObj = true
+		g.write("(")
+		g.genExpr(n.Right)
+		g.write(").Contains(")
+		g.genExpr(n.Left)
+		g.write(")")
+	case "slice":
+		g.needsContains = true
+		g.write("zenth_contains(")
+		g.genExpr(n.Right)
+		g.write(", ")
+		g.genExpr(n.Left)
+		g.write(")")
+	case "slice_deep":
+		g.needsContainsDeep = true
+		g.imports["reflect"] = ""
+		g.write("zenth_contains_deep(")
+		g.genExpr(n.Right)
+		g.write(", ")
+		g.genExpr(n.Left)
+		g.write(")")
+	case "hashmap":
+		if n.InTupleStruct != "" {
+			g.tupleStructs[n.InTupleStruct] = n.InTupleFieldTypes
+		}
+		g.needsHashmapContains = true
+		g.write("zenth_hashmap_contains(")
+		g.genExpr(n.Right)
+		g.write(", ")
+		if n.InTupleStruct != "" {
+			g.write(fmt.Sprintf("zenth_to_%s(", n.InTupleStruct))
+			g.genExpr(n.Left)
+			g.write(")")
+		} else {
+			g.genExpr(n.Left)
+		}
+		g.write(")")
+	case "set":
+		if n.InTupleStruct != "" {
+			g.tupleStructs[n.InTupleStruct] = n.InTupleFieldTypes
+		}
+		g.needsSetContains = true
+		g.write("zenth_set_contains(")
+		g.genExpr(n.Right)
+		g.write(", ")
+		if n.InTupleStruct != "" {
+			g.write(fmt.Sprintf("zenth_to_%s(", n.InTupleStruct))
+			g.genExpr(n.Left)
+			g.write(")")
+		} else {
+			g.genExpr(n.Left)
+		}
+		g.write(")")
+	}
+}
+
 func (g *Generator) genExpr(node ast.Node) {
 	switch n := node.(type) {
 	case *ast.BinaryExpr:
+		if n.Op == token.In {
+			g.genInExpr(n)
+			break
+		}
 		if n.SliceConcat {
 			g.write("append(")
 			g.genExpr(n.Left)
@@ -3411,13 +3494,13 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(field.Object)
 				g.write(")")
 				return
-			case "exists":
-				g.needsHashmapExists = true
-				g.write("zenth_hashmap_exists(")
+			case "contains":
+				g.needsHashmapContains = true
+				g.write("zenth_hashmap_contains(")
 				g.genExpr(field.Object)
 				g.write(", ")
 				if c.HashmapTupleStruct != "" {
-					g.writef("zenth_to_%s(", c.HashmapTupleStruct)
+					g.write(fmt.Sprintf("zenth_to_%s(", c.HashmapTupleStruct))
 					g.genExpr(c.Args[0])
 					g.write(")")
 				} else {
@@ -3504,13 +3587,13 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				}
 				g.write("] = struct{}{}")
 				return
-			case "exists":
-				g.needsSetExists = true
-				g.write("zenth_set_exists(")
+			case "contains":
+				g.needsSetContains = true
+				g.write("zenth_set_contains(")
 				g.genExpr(field.Object)
 				g.write(", ")
 				if c.SetTupleStruct != "" {
-					g.writef("zenth_to_%s(", c.SetTupleStruct)
+					g.write(fmt.Sprintf("zenth_to_%s(", c.SetTupleStruct))
 					g.genExpr(c.Args[0])
 					g.write(")")
 				} else {
@@ -3689,22 +3772,27 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 				g.genExpr(c.Args[1])
 				g.write(")")
 				return
-			case "exists":
-				if len(c.Args) == 1 {
-					// Slice .exists(elem)
+			case "contains":
+				// Slice .contains(elem)
+				if c.SliceContainsDeep {
+					g.needsContainsDeep = true
+					g.imports["reflect"] = ""
+					g.write("zenth_contains_deep(")
+				} else {
 					g.needsContains = true
 					g.write("zenth_contains(")
-					g.genExpr(field.Object)
-					g.write(", ")
-					g.genExpr(c.Args[0])
-					g.write(")")
-				} else {
-					// File .exists()
-					g.needsFile = true
-					g.write("zenth_file_exists(")
-					g.genExpr(field.Object)
-					g.write(")")
 				}
+				g.genExpr(field.Object)
+				g.write(", ")
+				g.genExpr(c.Args[0])
+				g.write(")")
+				return
+			case "exists":
+				// File .exists()
+				g.needsFile = true
+				g.write("zenth_file_exists(")
+				g.genExpr(field.Object)
+				g.write(")")
 				return
 			case "read":
 				g.needsFile = true

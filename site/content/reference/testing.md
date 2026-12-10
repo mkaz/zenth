@@ -82,7 +82,7 @@ Panics if `condition` is `false`, reporting the file, line number, and optional 
 ```zenth
 Assert(Len("hello") == 5);
 Assert(x > 0, "x must be positive");
-Assert(items.exists("key"), "missing expected key");
+Assert("key" in items, "missing expected key");
 ```
 
 On failure (without message):
@@ -328,7 +328,7 @@ fn test_hashmap_lookup() {
     scores["alice"] = 95;
     scores["bob"] = 80;
 
-    Assert(scores.exists("alice"));
+    Assert("alice" in scores);
     AssertEq(scores["alice"], 95);
     AssertEq(Len(scores), 2);
 }

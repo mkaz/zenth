@@ -93,12 +93,27 @@ for i, fruit in fruits {
 
 ## Containment
 
-Use `.exists()` to check if an array contains a value:
+Use the `in` / `not in` operators or `.contains()` to check if an array contains a value:
 
 ```zenth
 let nums = [10, 20, 30];
-if nums.exists(20) {
+if 20 in nums {
     Println("found 20");
+}
+if 99 not in nums {
+    Println("99 is missing");
+}
+if nums.contains(20) {
+    Println("also found 20");
+}
+```
+
+Containment uses value equality and works for primitives, comparable `obj` types, enums, and comparable tuples:
+
+```zenth
+let dirs = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+if (1, 0) in dirs {
+    Println("east is valid");
 }
 ```
 

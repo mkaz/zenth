@@ -32,7 +32,7 @@ fn main() {
         let (mx, my) = step_delta(dir);
         x += mx;
         y += my;
-        if visited.exists((x, y)) {
+        if (x, y) in visited {
             Println("revisited={x},{y}");
         }
         visited.add((x, y));

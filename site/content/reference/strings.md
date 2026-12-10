@@ -192,12 +192,18 @@ if blank.strip().is_empty() {
 
 ## Containment
 
-Use `.contains()` to check if a string contains a substring:
+Use the `in` / `not in` operators or `.contains()` to check if a string contains a substring:
 
 ```zenth
 let s = "hello world";
-if s.contains("world") {
+if "world" in s {
     Println("found it");
+}
+if "xyz" not in s {
+    Println("not there");
+}
+if s.contains("world") {
+    Println("also found it");
 }
 ```
 

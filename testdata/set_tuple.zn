@@ -13,11 +13,11 @@ fn main() {
     dots.add(Tuple(6, 10));
     Println("after_dup=" + Str(Len(dots)));
 
-    // exists check
-    if dots.exists(Tuple(6, 10)) {
+    // contains check
+    if dots.contains(Tuple(6, 10)) {
         Println("found 6,10");
     }
-    if !dots.exists(Tuple(1, 1)) {
+    if !dots.contains(Tuple(1, 1)) {
         Println("1,1 not found");
     }
 

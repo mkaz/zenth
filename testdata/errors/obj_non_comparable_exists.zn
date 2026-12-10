@@ -4,5 +4,5 @@ obj Bag {
 
 fn main() {
     let bags = [Bag(items=[1, 2])];
-    Println(bags.exists(Bag(items=[1, 2])));
+    Println(bags.contains(Bag(items=[1, 2])));
 }

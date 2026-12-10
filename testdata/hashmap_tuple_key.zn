@@ -11,9 +11,9 @@ fn main() {
     Println(grid[Tuple(0, 0)]);
     Println(grid[Tuple(1, 2)]);
 
-    // Check existence
-    Println(grid.exists(Tuple(0, 0)));
-    Println(grid.exists(Tuple(9, 9)));
+    // Check membership
+    Println(grid.contains(Tuple(0, 0)));
+    Println(grid.contains(Tuple(9, 9)));
 
     // Iterate (count only)
     var count = 0;

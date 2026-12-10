@@ -130,13 +130,13 @@ for i in Range(5, -1, -1) {
 }
 ```
 
-`Range()` and `Rangei()` return a **range object**, not an array. Range objects are lightweight and iterable. They also support an O(1) `.contains()` method for bounds checking:
+`Range()` and `Rangei()` return a **range object**, not an array. Range objects are lightweight and iterable. They also support O(1) bounds checking via `in` / `not in` or `.contains()`:
 
 ```zenth
 let xrange = Rangei(0, 100);
 let yrange = Rangei(0, 50);
 
-if xrange.contains(x) && yrange.contains(y) {
+if x in xrange && y in yrange {
     Println("point in bounds");
 }
 ```
@@ -147,7 +147,8 @@ This replaces verbose compound comparisons:
 // before
 if x >= 0 && x <= 100 && y >= 0 && y <= 50 {
 
-// after
+// after (with `in` or `.contains()`)
+if x in xrange && y in yrange {
 if xrange.contains(x) && yrange.contains(y) {
 ```
 
@@ -156,10 +157,11 @@ Ranges can also be stored in variables and reused across multiple checks. `Len()
 ```zenth
 let r = Range(0, 100, 3);
 Println(Len(r));           // 34
-Println(r.contains(99));   // true (bounds check only; 99 is within [0, 100))
+Println(99 in r);          // true (bounds check only; 99 is within [0, 100))
+Println(r.contains(99));   // true (equivalent method form)
 ```
 
-Note: `.contains()` performs a bounds check only. For `Range(0, 10, 3)`, `.contains(5)` returns `true` because 5 is within the bounds `[0, 10)`, not because 5 is in the sequence `[0, 3, 6, 9]`.
+Note: `in` and `.contains()` perform a bounds check only. For `Range(0, 10, 3)`, `5 in r` / `r.contains(5)` returns `true` because 5 is within the bounds `[0, 10)`, not because 5 is in the sequence `[0, 3, 6, 9]`.
 
 Range objects also support `.any()`, `.all()`, and `.find()` for expressive, zero-allocation predicate checks over the range sequence:
 

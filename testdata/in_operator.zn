@@ -1,0 +1,109 @@
+// Test Python-style 'in' and 'not in' operators and unified .contains() across
+// Str, Range, Array, Hashmap, and Set
+
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+fn main() {
+    // 1. Str
+    let greeting = "hello world";
+    let str_in_true = "world" in greeting;
+    let str_in_false = "xyz" in greeting;
+    let str_not_in_true = "xyz" not in greeting;
+    let str_not_in_false = "hello" not in greeting;
+    let str_neg_paren = !("xyz" in greeting);
+    let str_contains = greeting.contains("world");
+    Println("str_in_true={str_in_true}");
+    Println("str_in_false={str_in_false}");
+    Println("str_not_in_true={str_not_in_true}");
+    Println("str_not_in_false={str_not_in_false}");
+    Println("str_neg_paren={str_neg_paren}");
+    Println("str_contains={str_contains}");
+
+    // 2. Range and Rangei
+    let r = Range(0, 10);
+    let ri = Rangei(1, 5);
+    Println("range_in_true={5 in r}");
+    Println("range_in_false={10 in r}");
+    Println("range_not_in={10 not in r}");
+    Println("rangei_in_true={5 in ri}");
+    Println("rangei_in_inline={3 in Range(0, 5)}");
+    Println("range_contains={r.contains(5)}");
+
+    // 3. Array (primitives, objects, tuples)
+    let nums = [10, 20, 30];
+    Println("arr_in_true={20 in nums}");
+    Println("arr_in_false={99 in nums}");
+    Println("arr_not_in={99 not in nums}");
+    Println("arr_contains={nums.contains(20)}");
+
+    let coords = [Coord(x=1, y=2), Coord(x=3, y=4)];
+    Println("arr_obj_in={Coord(x=1, y=2) in coords}");
+    Println("arr_obj_not_in={Coord(x=9, y=9) not in coords}");
+    Println("arr_obj_contains={coords.contains(Coord(x=3, y=4))}");
+
+    let dirs = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+    Println("arr_tuple_in={(1, 0) in dirs}");
+    Println("arr_tuple_not_in={(2, 2) not in dirs}");
+    Println("arr_tuple_contains={dirs.contains((0, -1))}");
+
+    // 4. Hashmap (Str keys, Obj keys, Tuple keys)
+    var scores = Hashmap(Str, Int);
+    scores["Alice"] = 95;
+    scores["Bob"] = 80;
+    let has_alice = "Alice" in scores;
+    let no_carol = "Carol" not in scores;
+    let hm_contains = scores.contains("Bob");
+    Println("hm_str={has_alice},{no_carol},{hm_contains}");
+
+    var obj_map = Hashmap(Coord, Str);
+    obj_map[Coord(x=1, y=2)] = "home";
+    Println("hm_obj_in={Coord(x=1, y=2) in obj_map}");
+    Println("hm_obj_not_in={Coord(x=0, y=0) not in obj_map}");
+
+    var grid = Hashmap((Int, Int), Str);
+    grid[(0, 0)] = "origin";
+    grid[(2, 3)] = "target";
+    Println("hm_tuple_in={(2, 3) in grid}");
+    Println("hm_tuple_not_in={(9, 9) not in grid}");
+    Println("hm_tuple_contains={grid.contains((0, 0))}");
+
+    // 5. Set (Str, Obj, Tuple)
+    var tags = Set(Str);
+    tags.add("alpha");
+    tags.add("beta");
+    let tag_in = "alpha" in tags;
+    let tag_not_in = "gamma" not in tags;
+    let tag_contains = tags.contains("beta");
+    Println("set_str={tag_in},{tag_not_in},{tag_contains}");
+
+    var visited = Set((Int, Int));
+    visited.add((0, 0));
+    var x = 0;
+    var y = 0;
+    for dir in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+        x += dir.0;
+        y += dir.1;
+        if (x, y) in visited {
+            Println("revisited={x},{y}");
+        }
+        visited.add((x, y));
+    }
+    Println("set_tuple_not_in={(5, 5) not in visited}");
+
+    // 6. Operator precedence and contextual 'not' variable name
+    let a = 15;
+    let b = 5;
+    if a + b in nums && 99 not in nums {
+        Println("prec_ok=true");
+    }
+    if (20 in nums) == true && 99 not in nums == true {
+        Println("prec_eq_ok=true");
+    }
+    let not = 20;
+    if not in nums {
+        Println("var_not_ok=true");
+    }
+}
