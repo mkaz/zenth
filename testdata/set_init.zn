@@ -1,0 +1,59 @@
+// Test initializing Set with starting elements: Set([(0, 0)]), Set((0, 0)), Set(e1, e2, ...)
+
+obj Coord {
+    x: Int;
+    y: Int;
+}
+
+enum Dir {
+    North;
+    South;
+    East;
+    West;
+}
+
+type Visited = Set((Int, Int));
+
+fn main() {
+    // 1. Set from inline array literal of tuples
+    var visited = Set([(0, 0)]);
+    Println("arr_tuple_init={Len(visited)},{(0, 0) in visited}");
+    visited.add((1, 0));
+    Println("arr_tuple_after={Len(visited)},{(1, 0) in visited}");
+
+    // 2. Set from single tuple literal
+    var visited2 = Set((0, 0));
+    Println("single_tuple_init={Len(visited2)},{(0, 0) in visited2}");
+    visited2.add((2, 3));
+    Println("single_tuple_after={Len(visited2)},{(2, 3) in visited2}");
+
+    // 3. Set from multiple tuple literals (including duplicate)
+    let pts = Set((0, 0), (1, 0), (0, 0));
+    Println("multi_tuple={Len(pts)},{(0, 0) in pts},{(1, 0) in pts}");
+
+    // 4. Set from Tuple(...) constructor and tuple variable
+    let t_ctor = Set(Tuple(3, 4));
+    let start = (5, 6);
+    let from_var = Set(start);
+    Println("tuple_ctor_var={(3, 4) in t_ctor},{(5, 6) in from_var}");
+
+    // 5. Primitives (single, multiple, duplicate literals)
+    let single_int = Set(42);
+    let nums = Set(1, 2, 3, 2, 1);
+    let words = Set("alpha", "beta", "alpha");
+    let has_alpha = "alpha" in words;
+    let no_gamma = "gamma" not in words;
+    Println("prims={Len(single_int)},{42 in single_int},{Len(nums)},{2 in nums},{Len(words)},{has_alpha},{no_gamma}");
+
+    // 6. Objects and enums
+    let objs = Set(Coord(x=0, y=0), Coord(x=1, y=2), Coord(x=0, y=0));
+    let objs_arr = Set([Coord(x=7, y=8)]);
+    let dirs = Set(Dir.North, Dir.South);
+    Println("objs_enums={Len(objs)},{Coord(x=1, y=2) in objs},{Coord(x=7, y=8) in objs_arr},{Len(dirs)},{Dir.North in dirs}");
+
+    // 7. Type alias constructors with starting elements
+    var a1 = Visited((0, 0));
+    var a2 = Visited((0, 0), (1, 1), (0, 0));
+    var a3 = Visited([(2, 3)]);
+    Println("alias={Len(a1)},{(0, 0) in a1},{Len(a2)},{(1, 1) in a2},{Len(a3)},{(2, 3) in a3}");
+}

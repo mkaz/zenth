@@ -3657,21 +3657,40 @@ func (c *Checker) checkTypeAliasConstructor(e *ast.CallExpr, aliasName string, a
 			return c.annotateSetCall(e, t.Elem)
 		}
 		if len(e.Args) == 1 {
+			if named, ok := e.Args[0].(*ast.NamedArgExpr); ok {
+				c.errorf(named.Pos(), "%s() does not accept named argument '%s'", aliasName, named.Name)
+				c.checkNode(named.Value)
+				return t
+			}
 			argType := c.checkNode(e.Args[0])
 			if c.isTypedEmptyLiteralAssignment(e.Args[0], &SliceType{Elem: t.Elem}, argType) {
 				e.SetFromArray = true
 				return c.annotateSetCall(e, t.Elem)
 			}
-			sliceType, ok := argType.(*SliceType)
-			if !ok || !sliceType.Elem.Equals(t.Elem) {
-				c.errorf(e.Args[0].Pos(), "%s() expects no arguments or Array(%s), got %s", aliasName, t.Elem, argType)
-				return t
+			if sliceType, ok := argType.(*SliceType); ok && sliceType.Elem.Equals(t.Elem) {
+				e.SetFromArray = true
+				return c.annotateSetCall(e, t.Elem)
 			}
-			e.SetFromArray = true
-			return c.annotateSetCall(e, t.Elem)
+			if t.Elem.Equals(argType) {
+				e.SetFromElems = true
+				return c.annotateSetCall(e, t.Elem)
+			}
+			c.errorf(e.Args[0].Pos(), "%s() expects %s or Array(%s), got %s", aliasName, t.Elem, t.Elem, argType)
+			return t
 		}
-		c.errorf(e.Pos(), "%s() expects 0 or 1 arguments, got %d", aliasName, len(e.Args))
-		return t
+		for _, arg := range e.Args {
+			if named, ok := arg.(*ast.NamedArgExpr); ok {
+				c.errorf(named.Pos(), "%s() does not accept named argument '%s'", aliasName, named.Name)
+				c.checkNode(named.Value)
+				continue
+			}
+			argType := c.checkNode(arg)
+			if !t.Elem.Equals(argType) {
+				c.errorf(arg.Pos(), "%s() element type mismatch: expected %s, got %s", aliasName, t.Elem, argType)
+			}
+		}
+		e.SetFromElems = true
+		return c.annotateSetCall(e, t.Elem)
 
 	case *SliceType:
 		if len(e.Args) != 0 {
@@ -3767,12 +3786,13 @@ func (c *Checker) checkTypeAliasConstructor(e *ast.CallExpr, aliasName string, a
 }
 
 func (c *Checker) checkSetConstructor(e *ast.CallExpr) ZType {
-	if len(e.Args) != 1 {
-		c.errorf(e.Pos(), "Set() expects exactly 1 argument, got %d", len(e.Args))
+	if len(e.Args) == 0 {
+		c.errorf(e.Pos(), "Set() expects at least 1 argument (a type, an array, or starting elements)")
 		return &SetType{Elem: TypeVoid}
 	}
 
-	if c.isTypeRefArg(e.Args[0]) {
+	// Single-argument type reference: Set(Int), Set((Int, Int)), Set(Coord)
+	if len(e.Args) == 1 && c.isTypeRefArg(e.Args[0]) {
 		elemType := c.resolveTypeRefArg(e.Args[0])
 		if elemType == nil {
 			elemType = TypeVoid
@@ -3780,18 +3800,52 @@ func (c *Checker) checkSetConstructor(e *ast.CallExpr) ZType {
 		return c.annotateSetCall(e, elemType)
 	}
 
-	argType := c.checkNode(e.Args[0])
-	sliceType, ok := argType.(*SliceType)
-	if !ok {
-		c.errorf(e.Args[0].Pos(), "Set() expects a type or an array, got %s", argType)
-		return &SetType{Elem: TypeVoid}
-	}
-	if !isComparableType(sliceType.Elem) && !sliceType.Elem.Equals(TypeVoid) {
-		c.errorf(e.Args[0].Pos(), "Set() array conversion requires comparable element type, got %s", sliceType.Elem)
+	// Reject named arguments or type references in multi-arg Set(...)
+	for _, arg := range e.Args {
+		if named, ok := arg.(*ast.NamedArgExpr); ok {
+			c.errorf(named.Pos(), "Set() does not accept named argument '%s'", named.Name)
+			c.checkNode(named.Value)
+			return &SetType{Elem: TypeVoid}
+		}
+		if len(e.Args) > 1 && c.isTypeRefArg(arg) {
+			c.errorf(arg.Pos(), "Set() cannot mix type arguments with elements (use Set(T) for an empty set, or Set(v1, v2, ...) for initial elements)")
+			return &SetType{Elem: TypeVoid}
+		}
 	}
 
-	e.SetFromArray = true
-	return c.annotateSetCall(e, sliceType.Elem)
+	// Single-argument value: either Set(arrayExpr) or Set(singleElem)
+	firstType := c.checkNode(e.Args[0])
+	if len(e.Args) == 1 {
+		if sliceType, ok := firstType.(*SliceType); ok {
+			if sliceType.Elem.Equals(TypeVoid) {
+				c.errorf(e.Args[0].Pos(), "cannot infer element type for empty Set([]) (use Set(T) instead)")
+				return &SetType{Elem: TypeVoid}
+			}
+			if !isComparableType(sliceType.Elem) {
+				c.errorf(e.Args[0].Pos(), "Set() array conversion requires comparable element type, got %s", sliceType.Elem)
+			}
+			e.SetFromArray = true
+			return c.annotateSetCall(e, sliceType.Elem)
+		}
+		if _, isTuple := firstType.(*TupleType); !isTuple && !isComparableType(firstType) && !firstType.Equals(TypeVoid) {
+			c.errorf(e.Args[0].Pos(), "Set() requires comparable element type, got %s", firstType)
+		}
+		e.SetFromElems = true
+		return c.annotateSetCall(e, firstType)
+	}
+
+	// Multi-argument starting elements: Set(e1, e2, ...)
+	if _, isTuple := firstType.(*TupleType); !isTuple && !isComparableType(firstType) && !firstType.Equals(TypeVoid) {
+		c.errorf(e.Args[0].Pos(), "Set() requires comparable element type, got %s", firstType)
+	}
+	for i := 1; i < len(e.Args); i++ {
+		argType := c.checkNode(e.Args[i])
+		if !firstType.Equals(argType) && !firstType.Equals(TypeVoid) && !argType.Equals(TypeVoid) {
+			c.errorf(e.Args[i].Pos(), "Set() element type mismatch: expected %s, got %s", firstType, argType)
+		}
+	}
+	e.SetFromElems = true
+	return c.annotateSetCall(e, firstType)
 }
 
 func (c *Checker) annotateSetCall(e *ast.CallExpr, elemType ZType) ZType {
@@ -3810,7 +3864,7 @@ func (c *Checker) annotateSetCall(e *ast.CallExpr, elemType ZType) ZType {
 		return &SetType{Elem: elemType}
 	}
 
-	if !e.SetFromArray && !isComparableType(elemType) && !elemType.Equals(TypeVoid) {
+	if !e.SetFromArray && !e.SetFromElems && !isComparableType(elemType) && !elemType.Equals(TypeVoid) {
 		c.errorf(e.Pos(), "set element type must be comparable, got %s", elemType)
 	}
 
@@ -3860,6 +3914,14 @@ func (c *Checker) isTypeRefArg(arg ast.Node) bool {
 		}
 		switch callee.Name {
 		case "Array", "Hashmap", "Tuple", "Set":
+			if len(n.Args) == 0 {
+				return false
+			}
+			for _, a := range n.Args {
+				if !c.isTypeRefArg(a) {
+					return false
+				}
+			}
 			return true
 		default:
 			return false

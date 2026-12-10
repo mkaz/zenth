@@ -4643,6 +4643,25 @@ func (g *Generator) genSetCtor(c *ast.CallExpr) {
 		g.write(fmt.Sprintf("return _set%d }()", tc))
 		return
 	}
+	if c.SetFromElems {
+		tc := g.tempCounter
+		g.tempCounter++
+		g.write(fmt.Sprintf("func() map[%s]struct{} { ", c.SetElemGoType))
+		g.write(fmt.Sprintf("_set%d := make(map[%s]struct{}, %d); ", tc, c.SetElemGoType, len(c.Args)))
+		for _, arg := range c.Args {
+			g.write(fmt.Sprintf("_set%d[", tc))
+			if c.SetTupleStruct != "" {
+				g.write(fmt.Sprintf("zenth_to_%s(", c.SetTupleStruct))
+				g.genExpr(arg)
+				g.write(")")
+			} else {
+				g.genExpr(arg)
+			}
+			g.write("] = struct{}{}; ")
+		}
+		g.write(fmt.Sprintf("return _set%d }()", tc))
+		return
+	}
 	g.write("make(map[")
 	g.write(c.SetElemGoType)
 	g.write("]struct{})")

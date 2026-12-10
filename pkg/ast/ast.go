@@ -439,6 +439,7 @@ type CallExpr struct {
 	HashmapKeyOrdered      bool     // set by checker: true when hashmap key type is numeric or string (for tie-breaking)
 	SetCtor                bool     // set by checker for set(T) constructor
 	SetFromArray           bool     // set by checker for Set(arrayExpr) conversion
+	SetFromElems           bool     // set by checker for Set(e1, e2, ...) initialization
 	SetElemGoType          string   // concrete Go element type for set constructor
 	SetMethod              string   // set by checker: "add", "contains", "remove", "length", or "counts" for set methods
 	SetTupleStruct         string   // set by checker: struct name for set(tuple(...)) operations

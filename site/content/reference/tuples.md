@@ -201,7 +201,7 @@ grid[(0, 0)] = "origin";
 grid[(1, 2)] = "point";
 Println(grid[(0, 0)]);  // "origin"
 
-var visited = Set((Int, Int));
+var visited = Set((0, 0));       // or Set([(0, 0)]), or empty Set((Int, Int))
 visited.add((3, 4));
 Println((3, 4) in visited);          // true
 Println(visited.contains((3, 4)));   // true

@@ -913,3 +913,18 @@ func TestInOperatorAndContainsCodegen(t *testing.T) {
 	assertContains(t, out, `zenth_hashmap_contains(m, "k")`)
 	assertContains(t, out, `!zenth_set_contains(set, zenth_to_ZenthTuple_int_int([]interface{}{1, 2}))`)
 }
+
+func TestSetInitElemsCodegen(t *testing.T) {
+	src := `
+		fn main() {
+			var v1 = Set([(0, 0)]);
+			var v2 = Set((0, 0));
+			var v3 = Set(1, 2, 1);
+			Println(Str(Len(v1)) + Str(Len(v2)) + Str(Len(v3)));
+		}
+	`
+	out := generate(t, src)
+	assertContains(t, out, "type ZenthTuple_int_int struct")
+	assertContains(t, out, "zenth_to_ZenthTuple_int_int([]interface{}{0, 0})")
+	assertContains(t, out, "make(map[int]struct{}, 3)")
+}

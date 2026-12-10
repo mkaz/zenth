@@ -634,7 +634,7 @@ cells.delete((1, 2));
 ### Sets
 
 ```zenth
-// Create a set
+// Create an empty set
 var visited = Set(Str);
 visited.add("start");
 visited.add("middle");
@@ -644,12 +644,11 @@ Println(Len(visited));       // 1
 Println(visited.length());   // 1
 let set_freq = visited.counts();  // Hashmap(Str, Int) with count 1 per item
 
-// Integer set
-var nums = Set(Int);
-nums.add(1);
-nums.add(2);
-nums.add(2);  // duplicate, ignored
-Println(Len(nums));       // 2
+// Initialize a set with starting elements or from an array (type inferred, duplicates ignored)
+var nums = Set(1, 2, 3, 2);        // Set(Int) with 1, 2, 3
+var seen = Set((0, 0));            // Set((Int, Int)) seeded with (0, 0)
+var track = Set([(0, 0)]);         // Set((Int, Int)) from array literal
+let unique = Set(["a", "b", "a"]); // Set(Str) with "a", "b"
 
 // Iterate over set
 for n in nums {

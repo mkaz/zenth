@@ -948,6 +948,20 @@ func TestBuildAndRun(t *testing.T) {
 				"var_not_ok=true",
 			},
 		},
+		{
+			file: "set_init.zn",
+			contains: []string{
+				"arr_tuple_init=1,true",
+				"arr_tuple_after=2,true",
+				"single_tuple_init=1,true",
+				"single_tuple_after=2,true",
+				"multi_tuple=2,true,true",
+				"tuple_ctor_var=true,true",
+				"prims=1,true,3,true,2,true,true",
+				"objs_enums=2,true,true,2,true",
+				"alias=1,true,2,true,1,true",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1106,6 +1120,18 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/array_exists_removed.zn",
 			errMsg: "has no method 'exists'",
+		},
+		{
+			file:   "errors/set_init_empty.zn",
+			errMsg: "Set() expects at least 1 argument",
+		},
+		{
+			file:   "errors/set_init_mismatch.zn",
+			errMsg: "Set() element type mismatch",
+		},
+		{
+			file:   "errors/set_init_empty_array.zn",
+			errMsg: "cannot infer element type",
 		},
 		{
 			file:   "errors/closure_filter_bool.zn",

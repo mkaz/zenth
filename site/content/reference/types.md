@@ -254,12 +254,14 @@ Println(Len(visited));       // 1
 
 Sets support `Int`, `Str`, `Bool`, and other comparable types as elements.
 
-You can also convert an array into a set with `Set(arrayExpr)`. Duplicate elements are removed:
+You can also initialize a set directly with starting elements (`Set(e1, e2, ...)`) or from an array (`Set(arrayExpr)`), with automatic element type inference and deduplication:
 
 ```zenth
 let letters = ["a", "b", "a"];
-let unique = Set(letters);
-Println(Len(unique));  // 2
+let unique = Set(letters);       // Set(Str) -> Len == 2
+var visited = Set((0, 0));       // Set((Int, Int)) seeded with (0, 0)
+var track = Set([(0, 0)]);       // Set((Int, Int)) from array literal
+let nums = Set(1, 2, 3, 2);      // Set(Int) -> Len == 3
 ```
 
 #### Sets of Tuples

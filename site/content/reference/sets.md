@@ -7,7 +7,7 @@ Sets are unordered collections of unique values.
 
 ## Creating Sets
 
-Create an empty set with `Set(Type)`:
+Create an empty set by passing a type to `Set(Type)`:
 
 ```zenth
 var visited = Set(Str);
@@ -15,12 +15,30 @@ visited.add("start");
 visited.add("middle");
 ```
 
-You can also convert an array into a set with `Set(items)`:
+You can also initialize a set directly with starting elements — either as one or more arguments (`Set(elem, ...)`) or from an array (`Set(array)`). The element type is inferred automatically and duplicates are ignored:
 
 ```zenth
+// Initialize with starting elements
+var nums = Set(1, 2, 3, 2);      // Set(Int) containing 1, 2, 3
+var visited = Set((0, 0));       // Set((Int, Int)) seeded with origin
+var starts = Set((0, 0), (1, 0));
+
+// Initialize from an array literal or variable
+var track = Set([(0, 0)]);       // Set((Int, Int)) seeded with origin
 let letters = ["a", "b", "a"];
-let unique = Set(letters);
-Println(Len(unique));  // 2
+let unique = Set(letters);       // Set(Str) containing "a", "b"
+Println(Len(unique));            // 2
+```
+
+Type aliases for sets also accept starting elements or an array:
+
+```zenth
+type Visited = Set((Int, Int));
+
+var a = Visited();                 // empty
+var b = Visited((0, 0));           // seeded with (0, 0)
+var c = Visited((0, 0), (1, 0));   // seeded with two coords
+var d = Visited([(0, 0)]);         // seeded from array
 ```
 
 ## Core Operations

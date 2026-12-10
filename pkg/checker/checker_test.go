@@ -361,19 +361,54 @@ func TestSetFromArrayCheck(t *testing.T) {
 	}
 }
 
-func TestSetFromArrayRejectsNonArray(t *testing.T) {
-	src := `
-		fn main() {
-			let n = 1;
-			let uniq = Set(n);
-		}
-	`
-	err := check(src)
-	if err == nil {
-		t.Fatal("expected check to fail")
+func TestSetInitCheck(t *testing.T) {
+	valid := []struct {
+		name string
+		src  string
+	}{
+		{"single int var", `fn main() { let n = 1; let s = Set(n); Assert(1 in s); }`},
+		{"multiple ints", `fn main() { let s = Set(1, 2, 3, 2); Assert(2 in s); }`},
+		{"single tuple literal", `fn main() { var v = Set((0, 0)); v.add((1, 0)); Assert((0, 0) in v); }`},
+		{"array literal of tuples", `fn main() { var v = Set([(0, 0)]); v.add((1, 0)); Assert((0, 0) in v); }`},
+		{"multiple tuples", `fn main() { let v = Set((0, 0), (1, 0)); Assert((1, 0) in v); }`},
+		{"Tuple() constructor elem", `fn main() { let v = Set(Tuple(0, 0)); Assert((0, 0) in v); }`},
+		{"obj elements", `obj Pt { x: Int; y: Int; } fn main() { let s = Set(Pt(x=0, y=0), Pt(x=1, y=2)); Assert(Pt(x=0, y=0) in s); }`},
+		{"set type alias with elements", `type Visited = Set((Int, Int)); fn main() { let v1 = Visited((0, 0)); let v2 = Visited((0, 0), (1, 1)); Assert((0, 0) in v1 && (1, 1) in v2); }`},
 	}
-	if !strings.Contains(err.Error(), "Set() expects a type or an array") {
-		t.Fatalf("unexpected error: %v", err)
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := check(tc.src); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{"zero args", `fn main() { let _ = Set(); }`, "Set() expects at least 1 argument"},
+		{"empty array literal", `fn main() { let _ = Set([]); }`, "cannot infer element type for empty Set([])"},
+		{"mismatched element types", `fn main() { let _ = Set(1, "two"); }`, "Set() element type mismatch"},
+		{"mixed type ref and element", `fn main() { let _ = Set(Int, 1); }`, "Set() cannot mix type arguments with elements"},
+		{"named arg", `fn main() { let _ = Set(x=1); }`, "Set() does not accept named argument"},
+		{"non-comparable obj elem", `obj Bag { items: Array(Int); } fn main() { let _ = Set(Bag(items=[1])); }`, "Set() requires comparable element type"},
+		{"non-comparable tuple elem", `fn main() { let _ = Set((0, [1, 2])); }`, "requires all tuple elements to be comparable"},
+		{"non-comparable array args", `fn main() { let _ = Set([1], [2]); }`, "Set() requires comparable element type"},
+		{"alias wrong element type", `type Visited = Set((Int, Int)); fn main() { let _ = Visited("bad"); }`, "Visited() expects"},
+		{"alias multi-arg mismatch", `type Visited = Set((Int, Int)); fn main() { let _ = Visited((0, 0), "bad"); }`, "Visited() element type mismatch"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(tc.src)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected error containing %q, got: %v", tc.wantErr, err)
+			}
+		})
 	}
 }
 
@@ -734,8 +769,8 @@ func TestCheckerErrors(t *testing.T) {
 		},
 		{
 			"set diagnostic uses builtin casing",
-			`fn main() { let s = Set(1, 2); }`,
-			"Set() expects exactly 1 argument",
+			`fn main() { let s = Set(); }`,
+			"Set() expects at least 1 argument",
 		},
 		{
 			"enum bad variant",
