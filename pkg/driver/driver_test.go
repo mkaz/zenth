@@ -852,6 +852,20 @@ func TestBuildAndRun(t *testing.T) {
 				"other aliases: vis=1 vis2=1 sc=42 ca=5,6",
 			},
 		},
+		{
+			file: "array_rotate.zn",
+			contains: []string{
+				"default: b,c,a",
+				"neg1: a,b,c",
+				"pos2: c,a,b",
+				"zero: 1,2,3,4",
+				"wrap_pos: 2,3,4,1",
+				"wrap_neg: 4,1,2,3",
+				"empty_len: 0",
+				"single: 42",
+				"map: z,x,y",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -1338,6 +1352,18 @@ func TestCompileErrors(t *testing.T) {
 		{
 			file:   "errors/hashmap_lit_bad_val.zn",
 			errMsg: "hashmap value type mismatch",
+		},
+		{
+			file:   "errors/rotate_immutable.zn",
+			errMsg: "cannot call rotate() on immutable variable 'a'",
+		},
+		{
+			file:   "errors/rotate_bad_arg.zn",
+			errMsg: "rotate() argument must be Int, got Str",
+		},
+		{
+			file:   "errors/rotate_too_many_args.zn",
+			errMsg: "rotate() takes 0 or 1 arguments, got 2",
 		},
 	}
 

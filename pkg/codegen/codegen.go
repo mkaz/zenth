@@ -91,6 +91,7 @@ type Generator struct {
 	needsInsert                   bool
 	needsRemove                   bool
 	needsExtend                   bool
+	needsRotate                   bool
 	needsRepeat                   bool
 	needsGet                      bool
 	needsLast                     bool
@@ -563,6 +564,27 @@ func (g *Generator) Generate(prog *ast.Program) string {
 	if g.needsExtend {
 		g.writeln("func zenth_extend[T any](s *[]T, other []T) {")
 		g.writeln("\t*s = append(*s, other...)")
+		g.writeln("}")
+		g.writeln("")
+	}
+	if g.needsRotate {
+		g.writeln("func zenth_rotate[T any](s *[]T, steps int) {")
+		g.writeln("\tn := len(*s)")
+		g.writeln("\tif n <= 1 {")
+		g.writeln("\t\treturn")
+		g.writeln("\t}")
+		g.writeln("\tk := ((steps % n) + n) % n")
+		g.writeln("\tif k == 0 {")
+		g.writeln("\t\treturn")
+		g.writeln("\t}")
+		g.writeln("\trev := func(a []T) {")
+		g.writeln("\t\tfor i, j := 0, len(a)-1; i < j; i, j = i+1, j-1 {")
+		g.writeln("\t\t\ta[i], a[j] = a[j], a[i]")
+		g.writeln("\t\t}")
+		g.writeln("\t}")
+		g.writeln("\trev((*s)[:k])")
+		g.writeln("\trev((*s)[k:])")
+		g.writeln("\trev(*s)")
 		g.writeln("}")
 		g.writeln("")
 	}
@@ -3944,6 +3966,38 @@ func (g *Generator) genCallExpr(c *ast.CallExpr) {
 					g.genExpr(field.Object)
 					g.write(", ")
 					g.genExpr(c.Args[0])
+					g.write(")")
+				}
+				return
+			case "rotate":
+				g.needsRotate = true
+				if idx, ok := field.Object.(*ast.IndexExpr); ok && idx.HashmapIndex {
+					tc := g.tempCounter
+					g.tempCounter++
+					g.write("func() { ")
+					g.writef("__zhm%d := ", tc)
+					g.genExpr(idx.Object)
+					g.write("; ")
+					g.writef("__zkey%d := ", tc)
+					g.genHashmapKeyExpr(idx)
+					g.write("; ")
+					g.writef("__zval%d := __zhm%d[__zkey%d]; ", tc, tc, tc)
+					g.writef("zenth_rotate(&__zval%d, ", tc)
+					if len(c.Args) == 0 {
+						g.write("1")
+					} else {
+						g.genExpr(c.Args[0])
+					}
+					g.writef("); __zhm%d[__zkey%d] = __zval%d }()", tc, tc, tc)
+				} else {
+					g.write("zenth_rotate(&")
+					g.genExpr(field.Object)
+					g.write(", ")
+					if len(c.Args) == 0 {
+						g.write("1")
+					} else {
+						g.genExpr(c.Args[0])
+					}
 					g.write(")")
 				}
 				return

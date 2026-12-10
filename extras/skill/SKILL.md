@@ -398,6 +398,8 @@ let at = items.pop(0);     // remove and return at index
 items.insert(1, 99);   // insert 99 at index 1, shifting later elements right
 items.remove(2);       // remove element at index 2 (discards it)
 items.extend([30, 40]);  // append all elements from another array
+items.rotate();        // rotate left by 1 in place (default 1)
+items.rotate(-1);      // rotate right by 1 in place (negative = right, positive = left)
 
 // Repeat — create arrays filled with repeated values
 let zeros = [0].repeat(10);      // [0, 0, 0, ..., 0] (10 zeros)

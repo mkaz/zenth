@@ -1809,6 +1809,23 @@ func (c *Checker) checkCallExpr(e *ast.CallExpr) ZType {
 				}
 				e.SliceMethod = true
 				return TypeVoid
+			case "rotate":
+				if ident, ok := field.Object.(*ast.IdentExpr); ok {
+					if sym := c.scope.Lookup(ident.Name); sym != nil && !sym.Mutable {
+						c.errorf(e.Pos(), "cannot call rotate() on immutable variable '%s' (use 'var' instead of 'let')", ident.Name)
+					}
+				}
+				if len(e.Args) > 1 {
+					c.errorf(e.Pos(), "rotate() takes 0 or 1 arguments, got %d", len(e.Args))
+				}
+				if len(e.Args) == 1 {
+					argType := c.checkNode(e.Args[0])
+					if !IsInteger(argType) {
+						c.errorf(e.Args[0].Pos(), "rotate() argument must be Int, got %s", argType)
+					}
+				}
+				e.SliceMethod = true
+				return TypeVoid
 			case "join":
 				if len(e.Args) != 1 {
 					c.errorf(e.Pos(), "join() takes exactly 1 argument (separator), got %d", len(e.Args))

@@ -192,6 +192,29 @@ items.remove(1);  // removes 20, items is now [10, 30]
 
 Use `.remove()` instead of `.pop()` when you don't need the removed value.
 
+### Rotating Elements
+
+- `.rotate()` rotates elements left by 1 position in place (moves the first element to the end).
+- `.rotate(n)` rotates elements in place by `n` positions: positive `n` rotates left, negative `n` rotates right.
+
+The array must be declared with `var` (calling `.rotate()` on a `let` binding is a compile-time error).
+
+```zenth
+var a = ["a", "b", "c"];
+a.rotate();     // ["b", "c", "a"]  (default 1: rotate left by 1)
+a.rotate(-1);   // ["a", "b", "c"]  (negative: rotate right by 1)
+a.rotate(2);    // ["c", "a", "b"]  (rotate left by 2)
+```
+
+Counts larger than the array length wrap around automatically, and rotating an empty or single-element array is a no-op:
+
+```zenth
+var nums = [1, 2, 3, 4];
+nums.rotate(5);   // [2, 3, 4, 1]  (same as rotate(1))
+nums.rotate(-2);  // [4, 1, 2, 3]  (rotate right by 2)
+nums.rotate(0);   // [4, 1, 2, 3]  (no change)
+```
+
 ## Max and Min
 
 Use `.max()` and `.min()` to find the largest and smallest elements of a numeric array:

@@ -7,7 +7,7 @@ import (
 	"github.com/mkaz/zenth/pkg/driver"
 )
 
-const version = "0.8.24"
+const version = "0.8.25"
 
 func main() {
 	if len(os.Args) < 2 {

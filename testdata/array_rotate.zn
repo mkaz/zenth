@@ -1,0 +1,38 @@
+fn main() {
+    var a = ["a", "b", "c"];
+    a.rotate();
+    Println("default: " + a.join(","));
+
+    a.rotate(-1);
+    Println("neg1: " + a.join(","));
+
+    a.rotate(2);
+    Println("pos2: " + a.join(","));
+
+    // Integer array with wrap-around, zero, and negative wrap-around
+    var nums = [1, 2, 3, 4];
+    nums.rotate(0);
+    Println("zero: {nums[0]},{nums[1]},{nums[2]},{nums[3]}");
+
+    nums.rotate(5); // equivalent to rotate(1)
+    Println("wrap_pos: {nums[0]},{nums[1]},{nums[2]},{nums[3]}");
+
+    nums.rotate(-6); // equivalent to rotate(-2) -> [4, 1, 2, 3]
+    Println("wrap_neg: {nums[0]},{nums[1]},{nums[2]},{nums[3]}");
+
+    // Empty and single-element arrays are no-ops
+    var empty: Array(Int) = [];
+    empty.rotate();
+    empty.rotate(-3);
+    Println("empty_len: {Len(empty)}");
+
+    var single = [42];
+    single.rotate(3);
+    Println("single: {single[0]}");
+
+    // Rotating an array stored inside a hashmap
+    var groups = Hashmap(Str, Array(Str));
+    groups["letters"] = ["x", "y", "z"];
+    groups["letters"].rotate(2);
+    Println("map: " + groups["letters"].join(","));
+}
