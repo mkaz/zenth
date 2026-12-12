@@ -252,9 +252,9 @@ match day {
 
 Use `_` as the wildcard/default case.
 
-### Block Bodies
+### Block Bodies and No-Op Arms
 
-Match arms can use blocks for multiple statements:
+Match arms can use blocks for multiple statements, or an empty block `{}` for an explicit no-op arm that intentionally does nothing:
 
 ```zenth
 match status {
@@ -266,6 +266,20 @@ match status {
     _ => Println("Other");
 }
 ```
+
+Use `_ => {}` when you want to ignore unmatched cases explicitly (no trailing semicolon is needed after `{}`):
+
+```zenth
+match dir {
+    "N" => y += dist;
+    "E" => x += dist;
+    "S" => y -= dist;
+    "W" => x -= dist;
+    _ => {}
+}
+```
+
+In a `match` statement, you can also omit the `_` arm altogether if unmatched values should do nothing. (In a `match` expression, every arm must produce a value, so a `_` arm is used to provide a fallback value.)
 
 ### Match Expressions
 

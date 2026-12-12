@@ -13,8 +13,9 @@ For every change ALWAYS follow these directives:
 - For every language change, update the vim syntax in `extras/vim/` when relevant
     - For example: if a new keyword, operator, or other language construct is added
 
-- For every change, increment the patch version number in `cmd/zenth/main.go`
+- For every fresh change set, increment the patch version number in `cmd/zenth/main.go` once
     - For example: a change will increment 0.1.4 to 0.1.5
+    - Do NOT bump the version again while iterating on an uncommitted/unmerged change set (check `git diff cmd/zenth/main.go` first)
 
 - For every change, look at the `extras/skill/SKILL.md` skill file and when
   relevant update so LLMs working with Zenth will have any updated information

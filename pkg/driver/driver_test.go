@@ -37,7 +37,7 @@ func TestBuildAndRun(t *testing.T) {
 		},
 		{
 			file:     "match.zn",
-			contains: []string{"Fizz", "Buzz", "FizzBuzz", "Wednesday"},
+			contains: []string{"Fizz", "Buzz", "FizzBuzz", "Wednesday", "noop_pos=3,1"},
 		},
 		{
 			file:     "matchexpr.zn",

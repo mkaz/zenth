@@ -7,7 +7,7 @@ import (
 	"github.com/mkaz/zenth/pkg/driver"
 )
 
-const version = "0.9.4"
+const version = "0.9.6"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -22,6 +22,8 @@ func main() {
 		handleRun()
 	case "test":
 		handleTest()
+	case "fmt":
+		handleFmt()
 	case "version":
 		fmt.Printf("zenth %s\n", version)
 	case "help", "--help", "-h":
@@ -156,6 +158,7 @@ Usage:
   zenth build [flags] <file.zn>    Compile a Zenth program to a binary
   zenth run [flags] <file.zn>      Compile and run a Zenth program
   zenth test [path]                Run tests (default: tests/ directory)
+  zenth fmt [flags] [paths...]     Format Zenth source files
   zenth version                    Print version
   zenth help                       Show this help
 
@@ -165,7 +168,12 @@ Build flags:
   -v, --verbose   Verbose output
 
 Test flags:
-  -v, --verbose   Show Print/Println output from all tests`)
+  -v, --verbose   Show Print/Println output from all tests
+
+Fmt flags:
+  --check         Check if files are formatted (exit non-zero if any differ)
+  --diff          Show unified diff without modifying files
+  --stdout        Print formatted source to stdout instead of overwriting`)
 }
 
 func fatal(format string, args ...any) {

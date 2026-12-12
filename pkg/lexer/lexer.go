@@ -15,6 +15,12 @@ type Lexer struct {
 	line     int
 	col      int
 	tokens   []token.Token
+	comments []token.Comment
+}
+
+// Comments returns all comments collected during Tokenize.
+func (l *Lexer) Comments() []token.Comment {
+	return l.comments
 }
 
 // New creates a new Lexer for the given source.
@@ -63,6 +69,10 @@ func (l *Lexer) advance() rune {
 
 func (l *Lexer) emit(typ token.Type, lit string, pos token.Pos) {
 	l.tokens = append(l.tokens, token.Token{Type: typ, Literal: lit, Pos: pos})
+}
+
+func (l *Lexer) emitRaw(typ token.Type, lit, raw string, pos token.Pos) {
+	l.tokens = append(l.tokens, token.Token{Type: typ, Literal: lit, Raw: raw, Pos: pos})
 }
 
 func (l *Lexer) error(pos token.Pos, msg string) {
@@ -115,13 +125,28 @@ func (l *Lexer) skipWhitespaceAndComments() {
 		}
 		// Line comment: // or #
 		if (ch == '/' && l.peekAt(1) == '/') || ch == '#' {
+			pos := l.curPos()
+			start := l.pos
 			for l.pos < len(l.src) && l.peek() != '\n' {
 				l.advance()
 			}
+			end := l.pos
+			// Strip trailing \r on Windows line endings
+			if end > start && l.src[end-1] == '\r' {
+				end--
+			}
+			l.comments = append(l.comments, token.Comment{
+				Text:    string(l.src[start:end]),
+				Pos:     pos,
+				EndLine: pos.Line,
+				IsBlock: false,
+			})
 			continue
 		}
 		// Block comment
 		if ch == '/' && l.peekAt(1) == '*' {
+			pos := l.curPos()
+			start := l.pos
 			l.advance() // /
 			l.advance() // *
 			for l.pos < len(l.src) {
@@ -132,6 +157,12 @@ func (l *Lexer) skipWhitespaceAndComments() {
 				}
 				l.advance()
 			}
+			l.comments = append(l.comments, token.Comment{
+				Text:    string(l.src[start:l.pos]),
+				Pos:     pos,
+				EndLine: l.line,
+				IsBlock: true,
+			})
 			continue
 		}
 		break
@@ -145,6 +176,7 @@ func (l *Lexer) readString(pos token.Pos) {
 		return
 	}
 
+	start := l.pos
 	l.advance() // opening "
 	var lit []rune
 	hasInterp := false
@@ -152,10 +184,11 @@ func (l *Lexer) readString(pos token.Pos) {
 		ch := l.peek()
 		if ch == '"' {
 			l.advance() // closing "
+			raw := string(l.src[start:l.pos])
 			if hasInterp {
-				l.emit(token.InterpStringLit, string(lit), pos)
+				l.emitRaw(token.InterpStringLit, string(lit), raw, pos)
 			} else {
-				l.emit(token.StringLit, string(lit), pos)
+				l.emitRaw(token.StringLit, string(lit), raw, pos)
 			}
 			return
 		}
@@ -195,13 +228,15 @@ func (l *Lexer) readString(pos token.Pos) {
 }
 
 func (l *Lexer) readRawString(pos token.Pos) {
+	start := l.pos
 	l.advance() // opening '
 	var lit []rune
 	for l.pos < len(l.src) {
 		ch := l.peek()
 		if ch == '\'' {
 			l.advance() // closing '
-			l.emit(token.StringLit, string(lit), pos)
+			raw := string(l.src[start:l.pos])
+			l.emitRaw(token.StringLit, string(lit), raw, pos)
 			return
 		}
 		if ch == '\\' {
@@ -233,6 +268,7 @@ func (l *Lexer) readRawString(pos token.Pos) {
 }
 
 func (l *Lexer) readMultilineString(pos token.Pos) {
+	start := l.pos
 	l.advance() // first "
 	l.advance() // second "
 	l.advance() // third "
@@ -254,6 +290,7 @@ func (l *Lexer) readMultilineString(pos token.Pos) {
 			l.advance() // first "
 			l.advance() // second "
 			l.advance() // third "
+			raw := string(l.src[start:l.pos])
 
 			// Strip trailing newline before closing """
 			if len(lit) > 0 && lit[len(lit)-1] == '\n' {
@@ -265,9 +302,9 @@ func (l *Lexer) readMultilineString(pos token.Pos) {
 			}
 
 			if hasInterp {
-				l.emit(token.InterpStringLit, string(lit), pos)
+				l.emitRaw(token.InterpStringLit, string(lit), raw, pos)
 			} else {
-				l.emit(token.StringLit, string(lit), pos)
+				l.emitRaw(token.StringLit, string(lit), raw, pos)
 			}
 			return
 		}
@@ -303,6 +340,7 @@ func (l *Lexer) readMultilineString(pos token.Pos) {
 }
 
 func (l *Lexer) readNumber(pos token.Pos) {
+	start := l.pos
 	var lit []rune
 	isFloat := false
 
@@ -323,10 +361,11 @@ func (l *Lexer) readNumber(pos token.Pos) {
 		lit = append(lit, l.advance())
 	}
 
+	raw := string(l.src[start:l.pos])
 	if isFloat {
-		l.emit(token.FloatLit, string(lit), pos)
+		l.emitRaw(token.FloatLit, string(lit), raw, pos)
 	} else {
-		l.emit(token.IntLit, string(lit), pos)
+		l.emitRaw(token.IntLit, string(lit), raw, pos)
 	}
 }
 

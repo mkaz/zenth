@@ -153,7 +153,7 @@ func (p *Parser) parseParams() []ast.Param {
 		} else if hasDefault {
 			p.errorf(nameTok.Pos, "required parameter '%s' cannot follow a parameter with a default value", name)
 		}
-		params = append(params, ast.Param{Name: name, Type: typ, Default: def})
+		params = append(params, ast.Param{TokenPos: nameTok.Pos, Name: name, Type: typ, Default: def})
 		if p.peek() != token.Comma {
 			break
 		}
@@ -200,7 +200,7 @@ func (p *Parser) parseTypeExpr() *ast.TypeExpr {
 			}
 		}
 		p.expect(token.RParen)
-		return &ast.TypeExpr{TokenPos: pos, Name: "Tuple", IsTuple: true, Params: params, ParamNames: paramNames}
+		return &ast.TypeExpr{TokenPos: pos, Name: "Tuple", IsTuple: true, Shorthand: true, Params: params, ParamNames: paramNames}
 	}
 
 	// Array type: array(T)
@@ -263,7 +263,7 @@ func (p *Parser) parseTypeExpr() *ast.TypeExpr {
 		key := p.parseTypeExpr()
 		p.expect(token.RBracket)
 		val := p.parseTypeExpr()
-		return &ast.TypeExpr{TokenPos: pos, Name: "Hashmap", IsHashmap: true, Params: []*ast.TypeExpr{key, val}}
+		return &ast.TypeExpr{TokenPos: pos, Name: "Hashmap", IsHashmap: true, BracketSyntax: true, Params: []*ast.TypeExpr{key, val}}
 	}
 	if p.peek() == token.Ident && p.cur().Literal == "Hashmap" && p.peekAt(1) == token.LParen {
 		p.advance() // hashmap
@@ -317,7 +317,8 @@ func (p *Parser) parseBlock() *ast.Block {
 			block.Stmts = append(block.Stmts, stmt)
 		}
 	}
-	p.expect(token.RBrace)
+	endTok := p.expect(token.RBrace)
+	block.EndPos = endTok.Pos
 	return block
 }
 
@@ -341,12 +342,12 @@ func (p *Parser) parseStmt() ast.Node {
 		return p.parseMatchStmt()
 	case token.Break:
 		tok := p.advance()
-		p.expect(token.Semicolon)
-		return &ast.BreakStmt{TokenPos: tok.Pos}
+		semi := p.expect(token.Semicolon)
+		return &ast.BreakStmt{TokenPos: tok.Pos, EndPos: semi.Pos}
 	case token.Continue:
 		tok := p.advance()
-		p.expect(token.Semicolon)
-		return &ast.ContinueStmt{TokenPos: tok.Pos}
+		semi := p.expect(token.Semicolon)
+		return &ast.ContinueStmt{TokenPos: tok.Pos, EndPos: semi.Pos}
 	default:
 		return p.parseExprOrAssignStmt()
 	}
@@ -386,15 +387,15 @@ func (p *Parser) parseLetStmt() ast.Node {
 		names := p.parseTupleBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.TupleDestructStmt{TokenPos: tok.Pos, Kind: token.Let, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.TupleDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Let, Names: names, Value: value}
 	}
 	if p.peek() == token.LBracket {
 		names := p.parseArrayBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, Kind: token.Let, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Let, Names: names, Value: value}
 	}
 	stmt := &ast.LetStmt{TokenPos: tok.Pos}
 	stmt.Name = p.expect(token.Ident).Literal
@@ -416,7 +417,7 @@ func (p *Parser) parseLetStmt() ast.Node {
 		p.errorf(tok.Pos, "expected = or : after let variable name")
 	}
 
-	p.expect(token.Semicolon)
+	stmt.EndPos = p.expect(token.Semicolon).Pos
 	return stmt
 }
 
@@ -426,15 +427,15 @@ func (p *Parser) parseVarStmt() ast.Node {
 		names := p.parseTupleBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.TupleDestructStmt{TokenPos: tok.Pos, Kind: token.Var, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.TupleDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Var, Names: names, Value: value}
 	}
 	if p.peek() == token.LBracket {
 		names := p.parseArrayBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, Kind: token.Var, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Var, Names: names, Value: value}
 	}
 	stmt := &ast.VarStmt{TokenPos: tok.Pos}
 	stmt.Name = p.expect(token.Ident).Literal
@@ -456,7 +457,7 @@ func (p *Parser) parseVarStmt() ast.Node {
 		p.errorf(tok.Pos, "expected = or : after var variable name")
 	}
 
-	p.expect(token.Semicolon)
+	stmt.EndPos = p.expect(token.Semicolon).Pos
 	return stmt
 }
 
@@ -466,15 +467,15 @@ func (p *Parser) parseConstStmt() ast.Node {
 		names := p.parseTupleBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.TupleDestructStmt{TokenPos: tok.Pos, Kind: token.Const, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.TupleDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Const, Names: names, Value: value}
 	}
 	if p.peek() == token.LBracket {
 		names := p.parseArrayBindingNames()
 		p.expect(token.Assign)
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, Kind: token.Const, Names: names, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.ArrayDestructStmt{TokenPos: tok.Pos, EndPos: semi.Pos, Kind: token.Const, Names: names, Value: value}
 	}
 	stmt := &ast.ConstStmt{TokenPos: tok.Pos}
 	stmt.Name = p.expect(token.Ident).Literal
@@ -496,7 +497,7 @@ func (p *Parser) parseConstStmt() ast.Node {
 		p.errorf(tok.Pos, "expected = or : after const name")
 	}
 
-	p.expect(token.Semicolon)
+	stmt.EndPos = p.expect(token.Semicolon).Pos
 	return stmt
 }
 
@@ -512,12 +513,12 @@ func (p *Parser) parseReturnStmt() *ast.ReturnStmt {
 				p.advance() // consume ,
 				elems = append(elems, p.parseExpr(0))
 			}
-			stmt.Value = &ast.TupleLitExpr{TokenPos: tok.Pos, Elements: elems}
+			stmt.Value = &ast.TupleLitExpr{TokenPos: tok.Pos, Elements: elems, MultiReturn: true}
 		} else {
 			stmt.Value = first
 		}
 	}
-	p.expect(token.Semicolon)
+	stmt.EndPos = p.expect(token.Semicolon).Pos
 	return stmt
 }
 
@@ -569,7 +570,7 @@ func (p *Parser) parseForRangeCountStmt(tok token.Token) *ast.LoopStmt {
 	p.advance() // consume "range"
 	count := p.parseExpr(0)
 	body := p.parseBlock()
-	return &ast.LoopStmt{TokenPos: tok.Pos, Count: count, Body: body}
+	return &ast.LoopStmt{TokenPos: tok.Pos, IsForRange: true, Count: count, Body: body}
 }
 
 func (p *Parser) isForIn() bool {
@@ -788,23 +789,29 @@ func (p *Parser) parseMatchStmt() *ast.MatchStmt {
 	tok := p.expect(token.Match)
 	stmt := &ast.MatchStmt{TokenPos: tok.Pos}
 	stmt.Subject = p.parseExpr(0)
-	p.expect(token.LBrace)
+	stmt.LBracePos = p.expect(token.LBrace).Pos
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
 		arm := p.parseMatchArm()
 		stmt.Arms = append(stmt.Arms, arm)
 	}
-	p.expect(token.RBrace)
+	stmt.EndPos = p.expect(token.RBrace).Pos
 	return stmt
 }
 
 func (p *Parser) parseMatchArm() ast.MatchArm {
 	var arm ast.MatchArm
+	arm.TokenPos = p.cur().Pos
 	arm.Pattern = p.parseExpr(0)
 	p.expect(token.FatArrow)
 	if p.peek() == token.LBrace {
-		arm.Body = p.parseBlock()
+		blk := p.parseBlock()
+		arm.Body = blk
+		arm.EndPos = blk.EndPos
 	} else {
 		arm.Body = p.parseStmt()
+		if p.pos > 0 {
+			arm.EndPos = p.tokens[p.pos-1].Pos
+		}
 	}
 	return arm
 }
@@ -825,8 +832,8 @@ func (p *Parser) parseExprOrAssignStmt() ast.Node {
 			p.advance()
 			values = append(values, p.parseExpr(0))
 		}
-		p.expect(token.Semicolon)
-		return &ast.MultiAssignStmt{TokenPos: eqTok.Pos, Targets: targets, Values: values}
+		semi := p.expect(token.Semicolon)
+		return &ast.MultiAssignStmt{TokenPos: eqTok.Pos, EndPos: semi.Pos, Targets: targets, Values: values}
 	}
 
 	if p.peek() == token.Walrus {
@@ -837,19 +844,19 @@ func (p *Parser) parseExprOrAssignStmt() ast.Node {
 	if p.peek() == token.Assign || p.peek() == token.PlusAssign || p.peek() == token.MinusAssign || p.peek() == token.StarAssign || p.peek() == token.SlashAssign {
 		op := p.advance()
 		value := p.parseExpr(0)
-		p.expect(token.Semicolon)
-		return &ast.AssignStmt{TokenPos: op.Pos, Target: expr, Op: op.Type, Value: value}
+		semi := p.expect(token.Semicolon)
+		return &ast.AssignStmt{TokenPos: op.Pos, EndPos: semi.Pos, Target: expr, Op: op.Type, Value: value}
 	}
 
 	// IncDec
 	if p.peek() == token.PlusPlus || p.peek() == token.MinusMinus {
 		op := p.advance()
-		p.expect(token.Semicolon)
-		return &ast.IncDecStmt{TokenPos: op.Pos, Operand: expr, Op: op.Type}
+		semi := p.expect(token.Semicolon)
+		return &ast.IncDecStmt{TokenPos: op.Pos, EndPos: semi.Pos, Operand: expr, Op: op.Type}
 	}
 
-	p.expect(token.Semicolon)
-	return &ast.ExprStmt{Expr: expr}
+	semi := p.expect(token.Semicolon)
+	return &ast.ExprStmt{EndPos: semi.Pos, Expr: expr}
 }
 
 // ---------- Expression Parsing (Pratt) ----------
@@ -879,6 +886,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Node {
 			left = &ast.UnaryExpr{
 				TokenPos: notTok.Pos,
 				Op:       token.Not,
+				IsNotIn:  true,
 				Operand: &ast.BinaryExpr{
 					TokenPos: inTok.Pos,
 					Left:     left,
@@ -947,8 +955,8 @@ func (p *Parser) parsePostfix() ast.Node {
 				if p.peek() != token.RBracket {
 					high = p.parseExpr(0)
 				}
-				p.expect(token.RBracket)
-				expr = &ast.SliceExpr{TokenPos: tok.Pos, Object: expr, High: high}
+				rb := p.expect(token.RBracket)
+				expr = &ast.SliceExpr{TokenPos: tok.Pos, EndPos: rb.Pos, Object: expr, High: high}
 			} else {
 				index := p.parseExpr(0)
 				if p.peek() == token.Colon {
@@ -958,12 +966,12 @@ func (p *Parser) parsePostfix() ast.Node {
 					if p.peek() != token.RBracket {
 						high = p.parseExpr(0)
 					}
-					p.expect(token.RBracket)
-					expr = &ast.SliceExpr{TokenPos: tok.Pos, Object: expr, Low: index, High: high}
+					rb := p.expect(token.RBracket)
+					expr = &ast.SliceExpr{TokenPos: tok.Pos, EndPos: rb.Pos, Object: expr, Low: index, High: high}
 				} else {
 					// [index] — plain index
-					p.expect(token.RBracket)
-					expr = &ast.IndexExpr{TokenPos: tok.Pos, Object: expr, Index: index}
+					rb := p.expect(token.RBracket)
+					expr = &ast.IndexExpr{TokenPos: tok.Pos, EndPos: rb.Pos, Object: expr, Index: index}
 				}
 			}
 		case token.Dot:
@@ -974,8 +982,8 @@ func (p *Parser) parsePostfix() ast.Node {
 				// split into two consecutive tuple index field accesses.
 				parts := strings.Split(p.advance().Literal, ".")
 				if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
-					expr = &ast.FieldExpr{TokenPos: tok.Pos, Object: expr, Field: parts[0]}
-					expr = &ast.FieldExpr{TokenPos: fieldTok.Pos, Object: expr, Field: parts[1]}
+					expr = &ast.FieldExpr{TokenPos: tok.Pos, EndPos: fieldTok.Pos, Object: expr, Field: parts[0]}
+					expr = &ast.FieldExpr{TokenPos: fieldTok.Pos, EndPos: fieldTok.Pos, Object: expr, Field: parts[1]}
 					continue
 				}
 				p.errorf(fieldTok.Pos, "expected field name after '.', got %s", fieldTok.Type)
@@ -988,7 +996,7 @@ func (p *Parser) parsePostfix() ast.Node {
 				p.errorf(fieldTok.Pos, "expected field name after '.', got %s", fieldTok.Type)
 				field = "<error>"
 			}
-			expr = &ast.FieldExpr{TokenPos: tok.Pos, Object: expr, Field: field}
+			expr = &ast.FieldExpr{TokenPos: tok.Pos, EndPos: fieldTok.Pos, Object: expr, Field: field}
 		default:
 			return expr
 		}
@@ -1003,10 +1011,10 @@ func (p *Parser) parseCallExpr(callee ast.Node) *ast.CallExpr {
 			// Detect named arg: ident = value
 			if p.peek() == token.Ident && p.peekAt(1) == token.Assign {
 				nameTok := p.advance()
-				eqTok := p.advance() // consume =
+				p.advance() // consume =
 				value := p.parseExpr(0)
 				call.Args = append(call.Args, &ast.NamedArgExpr{
-					TokenPos: eqTok.Pos,
+					TokenPos: nameTok.Pos,
 					Name:     nameTok.Literal,
 					Value:    value,
 				})
@@ -1024,7 +1032,7 @@ func (p *Parser) parseCallExpr(callee ast.Node) *ast.CallExpr {
 			}
 		}
 	}
-	p.expect(token.RParen)
+	call.EndPos = p.expect(token.RParen).Pos
 	return call
 }
 
@@ -1035,16 +1043,16 @@ func (p *Parser) parsePrimary() ast.Node {
 	case token.IntLit:
 		p.advance()
 		val, _ := strconv.ParseInt(tok.Literal, 10, 64)
-		return &ast.IntLitExpr{TokenPos: tok.Pos, Value: val}
+		return &ast.IntLitExpr{TokenPos: tok.Pos, Value: val, Raw: tok.Raw}
 
 	case token.FloatLit:
 		p.advance()
 		val, _ := strconv.ParseFloat(tok.Literal, 64)
-		return &ast.FloatLitExpr{TokenPos: tok.Pos, Value: val}
+		return &ast.FloatLitExpr{TokenPos: tok.Pos, Value: val, Raw: tok.Raw}
 
 	case token.StringLit:
 		p.advance()
-		return &ast.StringLitExpr{TokenPos: tok.Pos, Value: tok.Literal}
+		return &ast.StringLitExpr{TokenPos: tok.Pos, EndLine: stringEndLine(tok), Value: tok.Literal, Raw: tok.Raw}
 
 	case token.InterpStringLit:
 		p.advance()
@@ -1065,8 +1073,8 @@ func (p *Parser) parsePrimary() ast.Node {
 	case token.Ident:
 		p.advance()
 		if tok.Literal == "Tuple" && p.peek() == token.LParen {
-			p.advance() // consume '('
-			tuple := &ast.TupleLitExpr{TokenPos: tok.Pos}
+			lpTok := p.advance() // consume '('
+			tuple := &ast.TupleLitExpr{TokenPos: tok.Pos, LParenPos: lpTok.Pos}
 			// Detect named tuple: first element is Ident followed by Assign
 			named := p.peek() == token.Ident && p.peekAt(1) == token.Assign
 			if named {
@@ -1099,7 +1107,7 @@ func (p *Parser) parsePrimary() ast.Node {
 					}
 				}
 			}
-			p.expect(token.RParen)
+			tuple.EndPos = p.expect(token.RParen).Pos
 			return tuple
 		}
 		return &ast.IdentExpr{TokenPos: tok.Pos, Name: tok.Literal}
@@ -1109,12 +1117,12 @@ func (p *Parser) parsePrimary() ast.Node {
 		p.advance() // consume '('
 		if p.peek() == token.RParen {
 			p.errorf(pos, "empty tuple () is not allowed")
-			p.advance()
-			return &ast.TupleLitExpr{TokenPos: pos}
+			rp := p.advance()
+			return &ast.TupleLitExpr{TokenPos: pos, LParenPos: pos, EndPos: rp.Pos, Shorthand: true}
 		}
 		// Named tuple literal: (name=expr, ...)
 		if p.peek() == token.Ident && p.peekAt(1) == token.Assign {
-			tuple := &ast.TupleLitExpr{TokenPos: pos}
+			tuple := &ast.TupleLitExpr{TokenPos: pos, LParenPos: pos, Shorthand: true}
 			for {
 				nameTok := p.expect(token.Ident)
 				p.expect(token.Assign)
@@ -1135,13 +1143,13 @@ func (p *Parser) parsePrimary() ast.Node {
 					break
 				}
 			}
-			p.expect(token.RParen)
+			tuple.EndPos = p.expect(token.RParen).Pos
 			return tuple
 		}
 		first := p.parseExpr(0)
 		// Comma after first element makes this a tuple literal: (a, b), (a, b, c), or 1-tuple (a,)
 		if p.peek() == token.Comma {
-			tuple := &ast.TupleLitExpr{TokenPos: pos, Elements: []ast.Node{first}}
+			tuple := &ast.TupleLitExpr{TokenPos: pos, LParenPos: pos, Elements: []ast.Node{first}, Shorthand: true}
 			for p.peek() == token.Comma {
 				p.advance() // consume ','
 				if p.peek() == token.RParen {
@@ -1153,11 +1161,11 @@ func (p *Parser) parsePrimary() ast.Node {
 				}
 				tuple.Elements = append(tuple.Elements, p.parseExpr(0))
 			}
-			p.expect(token.RParen)
+			tuple.EndPos = p.expect(token.RParen).Pos
 			return tuple
 		}
-		p.expect(token.RParen)
-		return &ast.GroupedExpr{TokenPos: pos, Expr: first}
+		rp := p.expect(token.RParen)
+		return &ast.GroupedExpr{TokenPos: pos, EndPos: rp.Pos, Expr: first}
 
 	case token.LBracket:
 		return p.parseArrayLit()
@@ -1195,20 +1203,23 @@ func (p *Parser) parseIfExpr() *ast.IfExpr {
 	expr.Condition = p.parseExpr(0)
 
 	// Parse then-branch: { expr }
-	p.expect(token.LBrace)
+	expr.ThenLBracePos = p.expect(token.LBrace).Pos
 	expr.Then = p.parseExpr(0)
-	p.expect(token.RBrace)
+	expr.ThenRBracePos = p.expect(token.RBrace).Pos
 
 	// else is mandatory for if-expressions
 	p.expect(token.Else)
 
 	// else-if chain or final else branch
 	if p.peek() == token.If {
-		expr.Else = p.parseIfExpr()
+		elseIf := p.parseIfExpr()
+		expr.Else = elseIf
+		expr.EndPos = elseIf.EndPos
 	} else {
-		p.expect(token.LBrace)
+		expr.ElseLBracePos = p.expect(token.LBrace).Pos
 		expr.Else = p.parseExpr(0)
-		p.expect(token.RBrace)
+		expr.ElseRBracePos = p.expect(token.RBrace).Pos
+		expr.EndPos = expr.ElseRBracePos
 	}
 
 	return expr
@@ -1218,21 +1229,25 @@ func (p *Parser) parseMatchExpr() *ast.MatchExpr {
 	tok := p.expect(token.Match)
 	expr := &ast.MatchExpr{TokenPos: tok.Pos}
 	expr.Subject = p.parseExpr(0)
-	p.expect(token.LBrace)
+	expr.LBracePos = p.expect(token.LBrace).Pos
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
 		var arm ast.MatchExprArm
+		arm.TokenPos = p.cur().Pos
 		arm.Pattern = p.parseExpr(0)
 		p.expect(token.FatArrow)
 		arm.Value = p.parseExpr(0)
-		expr.Arms = append(expr.Arms, arm)
+		if p.pos > 0 {
+			arm.EndPos = p.tokens[p.pos-1].Pos
+		}
 		// Require comma between arms, optional trailing comma
 		if p.peek() == token.Comma {
-			p.advance()
+			arm.EndPos = p.advance().Pos
 		} else if p.peek() != token.RBrace {
-			p.expect(token.Comma)
+			arm.EndPos = p.expect(token.Comma).Pos
 		}
+		expr.Arms = append(expr.Arms, arm)
 	}
-	p.expect(token.RBrace)
+	expr.EndPos = p.expect(token.RBrace).Pos
 	return expr
 }
 
@@ -1253,7 +1268,7 @@ func (p *Parser) parseArrayLit() *ast.ArrayLitExpr {
 			}
 		}
 	}
-	p.expect(token.RBracket)
+	lit.EndPos = p.expect(token.RBracket).Pos
 	return lit
 }
 
@@ -1262,21 +1277,30 @@ func (p *Parser) parseHashmapLit() *ast.HashmapLitExpr {
 	lit := &ast.HashmapLitExpr{TokenPos: tok.Pos}
 	if p.peek() != token.RBrace {
 		for p.peek() != token.RBrace && p.peek() != token.EOF {
+			entryPos := p.cur().Pos
 			key := p.parseExpr(0)
 			p.expect(token.Colon)
 			val := p.parseExpr(0)
-			lit.Entries = append(lit.Entries, ast.HashmapEntry{Key: key, Value: val})
-			if p.peek() != token.Comma {
+			var endPos token.Pos
+			if p.pos > 0 {
+				endPos = p.tokens[p.pos-1].Pos
+			}
+			hasComma := false
+			if p.peek() == token.Comma {
+				endPos = p.advance().Pos
+				hasComma = true
+			}
+			lit.Entries = append(lit.Entries, ast.HashmapEntry{TokenPos: entryPos, EndPos: endPos, Key: key, Value: val})
+			if !hasComma {
 				break
 			}
-			p.advance()
 			// Allow trailing comma
 			if p.peek() == token.RBrace {
 				break
 			}
 		}
 	}
-	p.expect(token.RBrace)
+	lit.EndPos = p.expect(token.RBrace).Pos
 	return lit
 }
 
@@ -1284,7 +1308,7 @@ func (p *Parser) parseObjDecl() *ast.ObjDecl {
 	tok := p.expect(token.Obj)
 	decl := &ast.ObjDecl{TokenPos: tok.Pos}
 	decl.Name = p.expect(token.Ident).Literal
-	p.expect(token.LBrace)
+	decl.LBracePos = p.expect(token.LBrace).Pos
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
 		startPos := p.pos
 		if p.peek() == token.Fn {
@@ -1294,7 +1318,8 @@ func (p *Parser) parseObjDecl() *ast.ObjDecl {
 			decl.Methods = append(decl.Methods, method)
 		} else {
 			// Field
-			name := p.expect(token.Ident).Literal
+			nameTok := p.expect(token.Ident)
+			name := nameTok.Literal
 			p.expect(token.Colon)
 			typ := p.parseTypeExpr()
 			var def ast.Node
@@ -1302,14 +1327,14 @@ func (p *Parser) parseObjDecl() *ast.ObjDecl {
 				p.advance()
 				def = p.parseExpr(0)
 			}
-			p.expect(token.Semicolon)
-			decl.Fields = append(decl.Fields, ast.Field{Name: name, Type: typ, Default: def})
+			semi := p.expect(token.Semicolon)
+			decl.Fields = append(decl.Fields, ast.Field{TokenPos: nameTok.Pos, EndPos: semi.Pos, Name: name, Type: typ, Default: def})
 		}
 		if p.pos == startPos {
 			p.advance()
 		}
 	}
-	p.expect(token.RBrace)
+	decl.EndPos = p.expect(token.RBrace).Pos
 	return decl
 }
 
@@ -1317,7 +1342,7 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 	tok := p.expect(token.Enum)
 	decl := &ast.EnumDecl{TokenPos: tok.Pos}
 	decl.Name = p.expect(token.Ident).Literal
-	p.expect(token.LBrace)
+	decl.LBracePos = p.expect(token.LBrace).Pos
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
 		startPos := p.pos
 		if p.peek() != token.Ident {
@@ -1325,8 +1350,8 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 			p.advance()
 			continue
 		}
-		name := p.advance().Literal
-		variant := ast.EnumVariant{Name: name}
+		nameTok := p.advance()
+		variant := ast.EnumVariant{TokenPos: nameTok.Pos, Name: nameTok.Literal}
 		if p.peek() == token.Assign {
 			p.advance()
 			valTok := p.cur()
@@ -1335,15 +1360,15 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 				p.advance()
 			} else {
 				p.advance()
-				variant.StrValue = &ast.StringLitExpr{TokenPos: valTok.Pos, Value: valTok.Literal}
+				variant.StrValue = &ast.StringLitExpr{TokenPos: valTok.Pos, EndLine: stringEndLine(valTok), Value: valTok.Literal, Raw: valTok.Raw}
 			}
 		}
 		if p.peek() == token.Semicolon {
-			p.advance()
+			variant.EndPos = p.advance().Pos
 		} else {
 			p.errorf(p.cur().Pos, "expected ;, got %s", p.cur().Type)
 			if p.peek() == token.Comma {
-				p.advance()
+				variant.EndPos = p.advance().Pos
 			}
 		}
 		decl.Variants = append(decl.Variants, variant)
@@ -1351,7 +1376,7 @@ func (p *Parser) parseEnumDecl() *ast.EnumDecl {
 			p.advance()
 		}
 	}
-	p.expect(token.RBrace)
+	decl.EndPos = p.expect(token.RBrace).Pos
 	return decl
 }
 
@@ -1359,10 +1384,10 @@ func (p *Parser) parseInterfaceDecl() *ast.InterfaceDecl {
 	tok := p.expect(token.Interface)
 	decl := &ast.InterfaceDecl{TokenPos: tok.Pos}
 	decl.Name = p.expect(token.Ident).Literal
-	p.expect(token.LBrace)
+	decl.LBracePos = p.expect(token.LBrace).Pos
 	for p.peek() != token.RBrace && p.peek() != token.EOF {
 		startPos := p.pos
-		p.expect(token.Fn)
+		fnTok := p.expect(token.Fn)
 		name := p.expect(token.Ident).Literal
 		p.expect(token.LParen)
 		params := p.parseParams()
@@ -1372,13 +1397,13 @@ func (p *Parser) parseInterfaceDecl() *ast.InterfaceDecl {
 			p.advance()
 			retType = p.parseTypeExpr()
 		}
-		p.expect(token.Semicolon)
-		decl.Methods = append(decl.Methods, ast.MethodSig{Name: name, Params: params, ReturnType: retType})
+		semi := p.expect(token.Semicolon)
+		decl.Methods = append(decl.Methods, ast.MethodSig{TokenPos: fnTok.Pos, EndPos: semi.Pos, Name: name, Params: params, ReturnType: retType})
 		if p.pos == startPos {
 			p.advance()
 		}
 	}
-	p.expect(token.RBrace)
+	decl.EndPos = p.expect(token.RBrace).Pos
 	return decl
 }
 
@@ -1390,13 +1415,15 @@ func (p *Parser) parseImportDecl(isGoExternal bool) *ast.ImportDecl {
 		tok = p.expect(token.Import)
 	}
 	decl := &ast.ImportDecl{TokenPos: tok.Pos, IsGoExternal: isGoExternal}
-	decl.Path = p.expect(token.StringLit).Literal
+	pathTok := p.expect(token.StringLit)
+	decl.Path = pathTok.Literal
+	decl.RawPath = pathTok.Raw
 	decl.IsLocal = !isGoExternal && (strings.HasPrefix(decl.Path, "./") || strings.HasPrefix(decl.Path, "../"))
 	if p.peek() == token.As {
 		p.advance()
 		decl.Alias = p.expect(token.Ident).Literal
 	}
-	p.expect(token.Semicolon)
+	decl.EndPos = p.expect(token.Semicolon).Pos
 	return decl
 }
 
@@ -1405,8 +1432,8 @@ func (p *Parser) parseTypeAliasDecl() *ast.TypeAliasDecl {
 	name := p.expect(token.Ident).Literal
 	p.expect(token.Assign)
 	typ := p.parseTypeExpr()
-	p.expect(token.Semicolon)
-	return &ast.TypeAliasDecl{TokenPos: tok.Pos, Name: name, Type: typ}
+	semi := p.expect(token.Semicolon)
+	return &ast.TypeAliasDecl{TokenPos: tok.Pos, EndPos: semi.Pos, Name: name, Type: typ}
 }
 
 func (p *Parser) parseInterpString(tok token.Token) ast.Node {
@@ -1466,7 +1493,14 @@ func (p *Parser) parseInterpString(tok token.Token) ast.Node {
 		parts = append(parts, ast.InterpPart{Lit: buf.String()})
 	}
 
-	return &ast.InterpStringExpr{TokenPos: tok.Pos, Parts: parts}
+	return &ast.InterpStringExpr{TokenPos: tok.Pos, EndLine: stringEndLine(tok), Raw: tok.Raw, Parts: parts}
+}
+
+func stringEndLine(tok token.Token) int {
+	if tok.Raw == "" {
+		return tok.Pos.Line
+	}
+	return tok.Pos.Line + strings.Count(tok.Raw, "\n")
 }
 
 func (p *Parser) parseClosureExpr() *ast.ClosureExpr {
@@ -1500,13 +1534,14 @@ func (p *Parser) parseClosureParams() []ast.Param {
 		return params
 	}
 	for {
-		name := p.expect(token.Ident).Literal
+		nameTok := p.expect(token.Ident)
+		name := nameTok.Literal
 		var typ *ast.TypeExpr
 		if p.peek() == token.Colon {
 			p.advance()
 			typ = p.parseTypeExpr()
 		}
-		params = append(params, ast.Param{Name: name, Type: typ})
+		params = append(params, ast.Param{TokenPos: nameTok.Pos, Name: name, Type: typ})
 		if p.peek() != token.Comma {
 			break
 		}

@@ -27,4 +27,18 @@ fn main() {
         5 => Println("Friday");
         _ => Println("Weekend");
     }
+
+    // Match statement with empty block {} no-op arm
+    var x = 0;
+    var y = 0;
+    for dir in ["N", "E", "X", "S"] {
+        match dir {
+            "N" => y += 2;
+            "E" => x += 3;
+            "S" => y -= 1;
+            "W" => x -= 1;
+            _ => {}
+        }
+    }
+    Println("noop_pos={x},{y}");
 }

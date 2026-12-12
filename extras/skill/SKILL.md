@@ -24,7 +24,7 @@ To run a zenth program use:
 zenth run hello.zn
 ```
 
-## Build and Compile
+## Build, Format, and Compile
 
 To build a binary from a zenth program:
 ```sh
@@ -34,6 +34,16 @@ zenth build -o hello hello.zn
 To output the intermediate Go code:
 ```sh
 zenth build --emit-go hello.zn
+```
+
+To format Zenth source files in-place (4-space indentation, sorted/grouped imports, aligned `obj`/`enum` blocks, 1 blank line between top-level declarations, trailing commas on multi-line arrays/hashmaps/match expressions):
+```sh
+zenth fmt hello.zn          # format a file in-place
+zenth fmt                   # format all .zn files under current directory
+zenth fmt --check .         # CI check: exit non-zero if any file is unformatted
+zenth fmt --diff hello.zn   # show unified diff without modifying files
+zenth fmt --stdout hello.zn # print formatted output to stdout
+cat hello.zn | zenth fmt -  # format from stdin to stdout
 ```
 
 ## Language Reference
@@ -310,11 +320,11 @@ for {
     if done { break; }
 }
 
-// match statement
+// match statement (use `{}` for an explicit no-op arm, or omit `_`)
 match day {
     1 => Println("Monday");
     2 => Println("Tuesday");
-    _ => Println("Other");
+    _ => {}   // explicit no-op
 }
 
 // match as expression (arms use commas, not semicolons)
@@ -404,6 +414,16 @@ items.rotate(-1);      // rotate right by 1 in place (negative = right, positive
 // Repeat — create arrays filled with repeated values
 let zeros = [0].repeat(10);      // [0, 0, 0, ..., 0] (10 zeros)
 let pattern = [1, 2].repeat(6);  // [1, 2, 1, 2, 1, 2]
+
+// Multi-dimensional arrays (nested Array)
+var matrix = [[1, 2, 3], [4, 5, 6]];
+matrix[1][2] = 99;
+var grid: Array(Array(Int)) = [];
+for var r = 0; r < 3; r++ {
+    grid.add([0].repeat(4));     // allocate each row separately (avoid [[0].repeat(4)].repeat(3))
+}
+var empty_row: Array(Int) = [];
+grid.add(empty_row);             // empty inner rows need an explicit type annotation
 
 // Safe indexing with default
 let val = numbers.get(0, 0);     // returns numbers[0] or 0 if out of bounds
