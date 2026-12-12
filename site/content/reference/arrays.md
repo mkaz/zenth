@@ -37,6 +37,47 @@ let pattern = [1, 2].repeat(6);  // [1, 2, 1, 2, 1, 2]
 
 When the source array has multiple elements, they tile to fill the requested count.
 
+### Multi-Dimensional Arrays
+
+Nest `Array(...)` types to create multi-dimensional arrays (grids, matrices, tables).
+
+From a nested array literal (type inferred):
+
+```zenth
+var matrix = [
+    [1, 2, 3],
+    [4, 5, 6],
+];
+Println(matrix[0][1]);  // 2
+matrix[1][2] = 99;      // [[1, 2, 3], [4, 5, 99]]
+```
+
+Starting empty with an explicit type annotation:
+
+```zenth
+var data: Array(Array(Int)) = [];
+data.add([1, 2, 3]);
+data.add([4, 5, 6]);
+
+// To append an empty inner row, give it a typed variable first:
+var empty_row: Array(Int) = [];
+data.add(empty_row);
+```
+
+To build a pre-sized `rows` × `cols` grid filled with a default value, add a fresh row in each loop iteration:
+
+```zenth
+let rows = 3;
+let cols = 4;
+var grid: Array(Array(Int)) = [];
+for var r = 0; r < rows; r++ {
+    grid.add([0].repeat(cols));
+}
+grid[1][2] = 7;
+```
+
+Avoid `[[0].repeat(cols)].repeat(rows)` for mutable grids — repeating a slice copies the slice reference, so all rows would share the same underlying memory and mutating one row would affect every row.
+
 ## Accessing Elements
 
 Use bracket indexing (zero-based):
